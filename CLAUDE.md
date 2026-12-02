@@ -61,29 +61,13 @@ Prisma: `pnpm run db:migrate --name <name>` (create + apply), `pnpm exec prisma 
 
 Production: `cp .env.example .env && docker compose up -d`. `pnpm run docker:dev` actually runs the default `docker-compose.yml`; `docker:prod`/`docker:prod:stop` are BROKEN (no `docker-compose.prod.yml` here). Isolated demo instance: `docker-compose.demo.yml` + `.env.demo.example` (usage in the file header).
 
-Python sync service (`sync/`):
-```bash
-ruff check sync/
-cd sync && python -m pytest
-# Coverage for SonarQube - from the REPO ROOT, otherwise paths don't resolve:
-python -m pytest sync/tests -c sync/pytest.ini --cov=sync --cov-report=xml:sync/coverage.xml
-```
-DB-backed Python tests (e.g. `test_db_ownership.py`) skip unless `DATABASE_URL` is set; that DB needs `pnpm exec prisma migrate deploy` first (Prisma owns the schema - CI does the same).
+Python sync service (`sync/`): commands and rules in `.claude/rules/sync-service.md` (loaded automatically when touching `sync/`).
 
 Component-rendering tests are opt-in per file with `// @vitest-environment happy-dom` on line 1. Mock `useTranslations` so it ECHOES interpolation values, never `(key) => key`. Testing detail and known coverage gaps: `dev-docs/testing.md`.
 
-## Pre-commit pipeline
+## Before committing
 
-Mirrors `ci.yml`; run cheapest first. Full text in `dev-docs/release-audit.md`.
-
-1. `git status` + `git diff --check` (conflict markers, whitespace).
-2-4. `pnpm run verify`. Pipe builds with `set -o pipefail` - `pnpm run build | tail` hides a failing exit code.
-5. If `sync/` changed: ruff + pytest (above).
-6. If `prisma/` changed: `prisma migrate deploy` into an EMPTY DB, then `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` (catches data-only migrations that should have changed a default).
-7. SonarQube (local, not in CI): quality gate green with **zero new issues**; accepted exceptions are already in `sonar-project.properties`.
-8. If lockfiles/`sync/requirements.txt` changed: `pnpm audit --prod --audit-level=high` and `pip-audit -r sync/requirements.txt`. Read `dev-docs/dependencies.md` before adding/removing a `pnpm-workspace.yaml` override (they are security fixes).
-
-At each version boundary also run the 7-point release audit in `dev-docs/release-audit.md` (layering both directions, `lizard -w .` + `scripts/lizard-blind-spots.py`, JS+Python coverage, recurring-bug patterns, doc drift, dependency health, every `quality.yml` scanner's actual counts).
+Run the `verify-commit` skill: the full pre-commit pipeline that mirrors `ci.yml` (`pnpm run verify`, plus sync, Prisma, SonarQube and audit steps when those areas changed). Release boundaries: `release-audit` skill.
 
 ## Architecture
 
@@ -169,14 +153,7 @@ Each of these was learned from a real incident; the linked doc has the story.
 - **Transaction queries**: wrap `where` clauses in `excludeInternalTransfers` / `excludeFromBudgetTotals` (and the `*OnSplit` variants) from `lib/domain/transaction-filters.ts`. `categoryId: null` means uncategorized *or* split - add `splits: { none: {} }` where it matters. Beware SQL three-valued logic: a bare `NOT` on a nullable column excludes NULLs too.
 - **Money**: integer cents as `BigInt`, `Decimal.js` arithmetic, `lib/utils/format.ts` helpers. Never pass `BigInt` across the RSC boundary. Imported/manual dates are stored at noon UTC (`${date}T12:00:00.000Z`).
 - **Currencies** (`dev-docs/currencies.md`): every `*Cents` column is in the instance's base currency - EUR unless set at install, stored in `InstanceConfig` and read with `baseCurrency()` (`lib/utils/base-currency.ts`); never write `"EUR"` or a literal "€" for a figure, use `formatCurrency`/`baseSymbol()`. An account's own figures live in `nativeBalanceCents`/`nativeAmountCents` + `fxRate` beside it, and every account is created in the base. Any new balance or transaction writer goes through `balanceColumns`/`amountColumns` (`lib/domain/currency.ts`) or `sync/fx.py`, converts at the rate of the day the value describes, and refuses the write when there is no rate. Dedup and "unchanged" checks compare native figures, never converted ones (a rate move would otherwise duplicate history).
-- **Every rendered amount carries the `amount` class** (`dev-docs/platform.md`, "Discretion mode"): it is what discretion mode scrambles (blurred until hydration), and an unmarked figure just stays readable. Percentages are deliberately left readable. `__tests__/discretion.test.ts` fails on a `formatCurrency` outside an `amount` element; chart axes/tooltips are covered by selectors in `globals.css`.
-- **Undoable deletions** (`dev-docs/platform.md`, "Toasts and undo"): an action that deletes something a user may regret snapshots it with `lib/services/undo-deletion.ts`, returns `{ undoToken }` from `rememberUndo`, and its `DeleteButton` gets `undoable` (no confirmation dialog, a toast with "Annuler"). Revocations and anything security-sensitive keep the dialog: undoing them would re-grant access. Raise toasts with `toast()` from `components/ui/toast.tsx`.
-- **`<main>` sets no overflow** (`components/layout/main-content.tsx`): the window scrolls, so an `overflow-*-auto` there scrolls nothing but makes every `sticky` inside it stop sticking - that broke the offline banner and the Settings tab menu until v2.14. `__tests__/main-content.test.ts` guards it.
-- **Dates in client components**: `formatDateShort(date, localeToIntl(useLocale()))`, never a bare `toLocaleDateString()` (hydration mismatch).
 - **Revalidation**: mutating actions must revalidate something; use the helpers in `lib/actions/revalidate.ts` (surface map in `lib/domain/revalidation-surfaces.ts`, pinned by its test).
-- **Middleware (`proxy.ts`, selfhosted-specific)**: auth exemptions live in the tested `isAuthGated`; anchor every alternative (`(?:\/.*)?$`) or a prefix like `/icon-512999` bypasses auth. Detect auth denials by response shape (`isAuthDenial`), never `instanceof NextResponse` - next-auth bundles its own copy, and that bug made every page public in v2.10.6-v2.11.0. `script-src` uses a per-request nonce.
-- **Encryption at rest**: credentials and bearer tokens are AES-256-GCM `enc:v1:` values, written identically by `lib/domain/crypto-at-rest.ts` and `sync/crypto_at_rest.py` (byte-compatible - change both and their cross-language tests together). Tokens are looked up via a `tokenHash` column. Key: `ENCRYPTION_KEY`, else HKDF of `NEXTAUTH_SECRET`.
-- **Sync service** (`dev-docs/sync-service.md`): an `Institution` has at most one per-user provider (Woob or Trade Republic credentials). `Account.syncId` is globally unique and its string shape (`woob:<inst>:<id>`, `tr:<inst>:<suffix>`, legacy `lcl:`/`tr:cash`) is owned by `lib/domain/sync-ids.ts` / `sync/db.py` - never match TR ids by prefix. `sync/db.py` writes `userId` explicitly from the institution's owner. App->sync is `SYNC_SERVICE_URL` (Docker-network only); both directions (sync->app: `/api/alerts/check`, `/api/transactions/auto-categorize`, `/api/investments/snapshot-balances`, `/api/realtime/notify`; app->sync: every endpoint but `/health`) carry a bearer token HKDF-derived from `NEXTAUTH_SECRET` (`lib/services/internal-auth.ts` / `sync/internal_auth.py`, pinned to the same value by both test suites) - never the secret itself. Woob's modules and keyrings live in `~/.local/share/woob`, outside every volume, and the container has no TTY: a recreated container starts with no module, so loading goes through `sync_woob.ensure_module_installed`, and the module-signing keyring is pinned into the image by `sync/Dockerfile` (v2.23.1/v2.23.2). Test sync-image changes against a persisted `~/.config/woob` and an empty `~/.local/share/woob`, not a fresh `HOME`.
 - **Verification habit**: a check that reports "clean" or a number must first be made to fail on purpose (break the property, assert a patch applied, compare against a known-bad input). Assert on structure, not on UI strings - `NextIntlClientProvider` inlines the whole messages JSON, so every label "appears" in every page's HTML; read the hydrated DOM.
 
 ### Net worth calculation
@@ -186,38 +163,23 @@ Each of these was learned from a real incident; the linked doc has the story.
 
 Latent tax rate: per-account via `getAccountTaxRate()` - see `dev-docs/investments-and-tax.md`. `UserSettings`'s PEA/CTO/Crypto rates (Settings → Fiscalité) are only the defaults suggested when creating a new account.
 
-### Prisma client
-
-This project uses **Prisma 7** with the `@prisma/adapter-pg` driver adapter (not the legacy built-in engine). `lib/db/prisma.ts` creates the client via a `pg.Pool` → `PrismaPg` adapter. Always import `prisma` from `@/lib/db/prisma` - never instantiate `PrismaClient` directly. The client is a module-level singleton (cached on `globalThis` in dev to survive HMR).
-
-The client is generated to `app/generated/prisma` (gitignored, never committed). `pnpm install` runs it automatically via the `postinstall` script; re-run `pnpm exec prisma generate` manually after editing `schema.prisma` without reinstalling. In `Dockerfile`, the `deps` and `runner` stages run `pnpm install --frozen-lockfile` with `--ignore-scripts` because `prisma/schema.prisma` isn't copied into those stages yet - the `builder` stage generates the client explicitly once the full source is present.
-
 ### Server vs Client boundary
 
 - All Prisma queries and third-party API calls **must** live in Server Components or Server Actions.
+- Always import `prisma` from `@/lib/db/prisma`, never instantiate `PrismaClient` directly (Prisma 7 + `@prisma/adapter-pg`, details in `.claude/rules/prisma.md`).
 - Chart and interactive UI components are `"use client"`. Pass pre-fetched data as props.
 
 ### Amounts & precision
 
 All monetary values stored as **integer cents** (`BigInt`). Arithmetic via `Decimal.js`. Use helpers from `lib/utils/format.ts` for conversion and display (do not inline formatting logic). Institution logos are fetched at runtime via Google Favicons using domain mappings in `lib/domain/institutions.ts` - add new institutions there, not inline.
 
-## Design tokens
+## Area-specific rules
 
-Defined in `globals.css`. Never use raw Tailwind colour classes for brand colours. Values below are the dark palette (the bare `:root` default) - see "Light theme" in `dev-docs/platform.md` for the `[data-theme="light"]` override values and why most, but not all, of these tokens have a light-mode counterpart.
-
-| Token | Value | Use |
-|---|---|---|
-| `--accent` | #6366f1 | Active nav, primary highlight |
-| `--positive` | #22c55e | Positive deltas |
-| `--negative` | #ef4444 | Negative deltas, liabilities |
-| `--surface` | #13131a | Card backgrounds |
-| `--surface-elevated` | #1a1a24 | Hover states |
-| `--border` | #2a2a38 | Dividers |
-| `--muted` | #a1a1aa | Secondary text |
+`.claude/rules/` holds rules that load only when matching files are read or edited: `prisma.md` (client, schema, migrations), `sync-service.md` (Python service and the endpoints it calls), `encryption-at-rest.md` (`enc:v1:` values in TS and Python), `middleware.md` (`proxy.ts` auth gating), `ui.md` (`amount` class, undoable deletions, `<main>` overflow, client dates, design tokens).
 
 ## This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+This version has breaking changes: APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 
 (Next 16.4's `next dev` manages this kind of block in `AGENTS.md` only, never in this file - see `node_modules/next/dist/server/lib/generate-agent-files.js`.)
 
