@@ -117,6 +117,19 @@ overrides:
   # minor bump within 4.x that costs nothing. Bounded to the 4.x line so the
   # override can never float the plugin onto a zod major it was not built for.
   zod: ">=4.6.6 <5.0.0"
+  # GHSA-ghv9-86vm-4v8m (critical) - command injection on Windows when
+  # spawning batch files, fixed in 7.1.0. Pulled in by eslint (lint time) and
+  # by prisma>@prisma/dev>foreground-child: same never-invoked `prisma dev`
+  # chain as find-my-way/valibot/fast-uri above, but prisma is a --prod
+  # dependency, so it sits inside CI's `pnpm audit --prod --audit-level=high`
+  # gate. The app and the Docker image only ever run on Linux, where the
+  # vulnerable code path does not exist. Bounded to 7.x: 7.1 keeps the same
+  # API, a future 8.x would need its own check.
+  cross-spawn: ">=7.1.0 <8.0.0"
+  # GHSA-37g9-w4hg-h9qr - memory exhaustion via unbounded automatic pong
+  # replies. Test time only (vitest>happy-dom>ws), outside the --prod gate,
+  # overridden anyway since it is a free minor bump. Bounded to 8.x.
+  ws: ">=8.23.0 <9.0.0"
   # pnpm's override selector only supports one level of "parent>dep" -
   # 3-segment chains like npm's nested "eslint > minimatch > brace-expansion"
   # override aren't valid syntax here. Scoping by minimatch's OWN version
@@ -154,5 +167,11 @@ overrides:
   # GHSA-g3hv-75wg-m249 is fixed only in minimatch 11; typescript-estree uses
   # the named `minimatch` export, which 11 keeps. The 3.x line (eslint 9 and
   # eslint-config-next's plugins call it as a function) has no fix.
-  "minimatch@>=10.0.0 <11.0.1": ">=11.0.4 <12.0.0"
+  # Raised (2026-12) to the 11.x patch for GHSA-cf2h-pxjq-68xw (high, quadratic
+  # compile time for long wildcard patterns, fixed in 11.0.7) and
+  # GHSA-c859-jr93-m5j4 (medium, minimatch.escape() output not matching the
+  # literal input, fixed in 11.0.8). The selector now also covers 11.0.1-11.0.7
+  # so eslint-plugin-sonarjs's own 11.x copy moves too, not only the 10.x line
+  # typescript-estree requested. Lint time only, still bounded to 11.x.
+  "minimatch@>=10.0.0 <11.0.8": ">=11.0.8 <12.0.0"
   "minimatch@3.1.5>brace-expansion": ">=1.1.21 <2.0.0"
