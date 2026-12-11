@@ -38,7 +38,7 @@ pytr @ git+https://github.com/pytr-org/pytr.git@85f76576856f0e97c3461a6b16716d6f
 # Declared explicitly rather than leaned on as woob's transitive dependency:
 # sync/crypto_at_rest.py decrypts real bank credentials with it, and a
 # dependency that arrives by accident can leave by accident too.
-cryptography>=50.0.2
+cryptography>=51.0.0
 # Same reasoning: sync/main.py posts to the app with it and sync/fx.py fetches
 # exchange rates with it (v2.18), so it is a direct dependency, not something
 # to keep receiving by courtesy of woob and pytr.
