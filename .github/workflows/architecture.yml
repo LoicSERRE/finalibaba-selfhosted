@@ -1,0 +1,85 @@
+name: Architecture site
+
+# Regenerates the architecture site (services, HTTP routes, folders, database,
+# libraries, code analysis, call graph) with the `impact archi` command of
+# https://github.com/LoicSERRE/impact and publishes it to GitHub Pages.
+# Deterministic: no language model is involved, every page comes from a static
+# analysis tool. Runs on each release so the published site matches the
+# released code; on a PR touching this file it only builds, to catch a broken
+# pin or tool before release day.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/architecture.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-pages
+  cancel-in-progress: false
+
+env:
+  # impact v0.2.0, pinned by commit like the actions below.
+  IMPACT_REF: 87fb9ed47abbac4966e46181f21630e34677ca5d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: LoicSERRE/impact
+          ref: ${{ env.IMPACT_REF }}
+          path: impact
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # A release run publishes what it builds: never restore a cache another run could have written.
+          package-manager-cache: false
+      - name: Install impact and its analysis tools (pinned versions, checksums verified)
+        run: |
+          ./impact/setup.sh
+          pip install -r impact/requirements-docs.txt
+      - name: Generate the site
+        working-directory: app
+        run: ../impact/.venv/bin/impact archi --lang en --out "$RUNNER_TEMP/arch"
+      - name: Every diagram renders
+        run: ./impact/scripts/check-diagrams.sh "$RUNNER_TEMP/arch/docs"
+      - name: Build
+        working-directory: ${{ runner.temp }}/arch
+        run: mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: github.event_name != 'pull_request'
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ runner.temp }}/arch/site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
