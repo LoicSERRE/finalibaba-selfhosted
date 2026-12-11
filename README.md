@@ -409,7 +409,7 @@ See [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 
-Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). The [architecture site](https://loicserre.github.io/finalibaba-selfhosted/), regenerated at each release, maps services, HTTP routes, folders, database tables and libraries, and shows which files read or write each table.
 
 ## License
 
