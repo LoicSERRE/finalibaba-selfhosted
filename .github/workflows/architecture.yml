@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # impact v0.2.0, pinned by commit like the actions below.
-  IMPACT_REF: 87fb9ed47abbac4966e46181f21630e34677ca5d
+  # impact v0.3.0, pinned by commit like the actions below.
+  IMPACT_REF: fbbb0c2040ca43879e27dc04af1792dba67b68fc
 
 jobs:
   build:
