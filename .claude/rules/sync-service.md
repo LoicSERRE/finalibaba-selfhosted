@@ -13,6 +13,7 @@ paths:
 
 Python sync service (`sync/`):
 ```bash
+pip install -r sync/requirements.txt -r sync/requirements-dev.txt   # once
 ruff check sync/
 cd sync && python -m pytest
 # Coverage for SonarQube - from the REPO ROOT, otherwise paths don't resolve:
