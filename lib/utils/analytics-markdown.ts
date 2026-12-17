@@ -125,9 +125,19 @@ export interface AnalyticsExportStrings {
   twrLine: (params: { since: string; cumulative: string }) => string;
   twrAnnualSuffix: (annual: string) => string;
   xirrLine: (rate: string) => string;
-  xirrIncompleteLine: (params: { flows: string; invested: string }) => string;
   sameFlowsHeading: (since: string) => string;
-  colCumulative: string;
+  // v2.25 - the money invested from the opening value, PEA pay-ins, the
+  // realised gain per account, when the tax falls due, one index table.
+  investedLine: (params: { since: string; invested: string; opening: string; flows: string }) => string;
+  xirrShortSuffix: (days: number) => string;
+  peaDepositsLine: (params: { name: string; deposited: string; ceiling: string; remaining: string; since: string }) => string;
+  peaOverCeilingLine: (params: { name: string; deposited: string; ceiling: string }) => string;
+  realizedHeading: (year: number) => string;
+  colRealizedYear: (year: number) => string;
+  colRealizedTotal: string;
+  taxDueBy: string;
+  colTwrWindow: (params: { since: string; until: string }) => string;
+  colSimulatedValue: string;
   dataAsOf: (when: string) => string;
   liquidAvailable: string;
   yearChangeStart: string;
@@ -210,7 +220,10 @@ const renderSummary: Renderer = (data, s, f) => {
     ? [`| ${s.taxes} | ${f.money(data.totalLatentTax)} |`, `| ${s.netWorthBeforeTax} | ${f.money(data.netWorthBeforeTax)} |`]
     : [];
   // Added after the existing rows, and only when there is something owed.
-  if (data.unsettledTaxDue > 0) taxRows.push(`| ${s.taxDue} | ${f.money(data.unsettledTaxDue)} |`);
+  // To the cent (v2.25): it is what the tax office will debit.
+  if (data.unsettledTaxDue > 0) taxRows.push(`| ${s.taxDue} | ${f.money(data.unsettledTaxDue, 2)} |`);
+  // v2.25: when that tax falls due.
+  if (data.unsettledTaxDue > 0 && data.taxDueBy) taxRows.push(`| ${s.taxDueBy} | ${f.shortDate(new Date(data.taxDueBy))} |`);
   // v2.24, added after them too, and only when there is a car to leave out.
   if (data.financialNetWorth !== null) taxRows.push(`| ${s.financialNetWorth} | ${f.money(data.financialNetWorth)} |`);
   return [
@@ -274,19 +287,52 @@ function gainsBreakdown(data: AnalyticsExportData, s: AnalyticsExportStrings, f:
   ];
 }
 
+/** The money invested since the window opened, then every PEA's pay-ins against its ceiling. */
+function investedLines(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+  const lines: string[] = [];
+  const opening = data.investReturns.opening;
+  if (opening) {
+    lines.push(s.investedLine({
+      since: f.shortDate(new Date(opening.since)),
+      invested: f.money(opening.investedCents),
+      opening: f.money(opening.openingValueCents),
+      flows: f.signedMoney(opening.netFlowsCents),
+    }));
+  }
+  for (const pea of data.peaDeposits ?? []) {
+    const deposited = f.money(pea.depositedCents);
+    const ceiling = f.money(pea.ceilingCents);
+    lines.push(pea.overCeiling
+      ? s.peaOverCeilingLine({ name: pea.name, deposited, ceiling })
+      : s.peaDepositsLine({ name: pea.name, deposited, ceiling, remaining: f.money(pea.remainingCents), since: pea.since ? f.shortDate(new Date(pea.since)) : "-" }));
+  }
+  return lines;
+}
+
 /** TWR and XIRR, each only when there is one to give. */
 function returnsLines(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
   const { twr, xirr } = data.investReturns;
-  const lines: string[] = [];
+  const lines: string[] = investedLines(data, s, f);
   if (twr) {
     const annual = twr.annualizedPct === null ? "" : s.twrAnnualSuffix(f.signedPct(twr.annualizedPct, 1));
     lines.push(s.twrLine({ since: f.shortDate(new Date(twr.since)), cumulative: f.signedPct(twr.cumulativePct, 1) }) + annual);
   }
-  if (xirr.status === "ok") lines.push(s.xirrLine(f.signedPct(xirr.pct, 1)));
-  if (xirr.status === "incomplete") {
-    lines.push(s.xirrIncompleteLine({ flows: f.money(xirr.flowsCents), invested: f.money(xirr.investedCents) }));
-  }
+  if (xirr.status === "ok") lines.push(s.xirrLine(f.signedPct(xirr.pct, 1)) + (xirr.days >= 365 ? "" : s.xirrShortSuffix(xirr.days)));
   return lines;
+}
+
+/** Each account's realised gain, this calendar year and all years: only once something was sold. */
+function realizedByAccount(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+  const sold = data.investPerfRows.filter((r) => (r.realizedGainCents ?? 0) !== 0);
+  if (sold.length === 0) return [];
+  const year = data.investRealizedYear;
+  return [
+    s.realizedHeading(year), "",
+    `| ${s.colAccount} | ${s.colRealizedYear(year)} | ${s.colRealizedTotal} |`,
+    "|---|---|---|",
+    ...sold.map((r) => `| ${labelWithSubtype(r.name, r.subtype)} | ${f.signedMoney(r.realizedGainThisYearCents ?? 0)} | ${f.signedMoney(r.realizedGainCents ?? 0)} |`),
+    "",
+  ];
 }
 
 const renderPerformance: Renderer = (data, s, f) => {
@@ -304,6 +350,7 @@ const renderPerformance: Renderer = (data, s, f) => {
     ...gainsBreakdown(data, s, f),
     ...returnsLines(data, s, f),
     "",
+    ...realizedByAccount(data, s, f),
   ];
 };
 
@@ -372,8 +419,12 @@ const renderRealIncome: Renderer = (data, s, f) => {
   ];
 };
 
-/** The indices fed the portfolio's own flows over the TWR's window. */
-function sameFlowsTable(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+/**
+ * The portfolio and each index on one measure (v2.25): the TWR over the same
+ * window, and what the window's opening value plus every flow since, put into
+ * the index on the same days, would be worth at its end.
+ */
+const renderBenchmark: Renderer = (data, s, f) => {
   const { twr, benchmarks, endValueCents } = data.investReturns;
   if (twr === null || benchmarks === null) return [];
   const indices: [string, SimulatedIndexExport | null][] = [
@@ -381,37 +432,19 @@ function sameFlowsTable(data: AnalyticsExportData, s: AnalyticsExportStrings, f:
     [s.sp500, benchmarks.sp500],
     [s.cac40, benchmarks.cac40],
   ];
+  // An index with no history is left out rather than shown as 0 %.
   const known = indices.filter((row): row is [string, SimulatedIndexExport] => row[1] !== null);
   if (known.length === 0) return [];
+  const since = new Date(twr.since);
+  const until = new Date(since.getTime() + twr.days * 86_400_000);
   return [
-    s.sameFlowsHeading(f.shortDate(new Date(twr.since))), "",
-    `| ${s.indicator} | ${s.colCumulative} | ${s.value} |`,
+    `## ${s.benchmark}`, "",
+    s.sameFlowsHeading(f.shortDate(since)), "",
+    `| ${s.indicator} | ${s.colTwrWindow({ since: f.shortDate(since), until: f.shortDate(until) })} | ${s.colSimulatedValue} |`,
     "|---|---|---|",
     `| ${s.yourPortfolio} | **${f.signedPct(twr.cumulativePct, 1)}** | ${f.money(endValueCents)} |`,
     ...known.map(([label, v]) => `| ${label} | ${f.signedPct(v.cumulativePct, 1)} | ${f.money(v.valueCents)} |`),
     "",
-  ];
-}
-
-const renderBenchmark: Renderer = (data, s, f) => {
-  const benchmark = data.benchmark;
-  const sameFlows = sameFlowsTable(data, s, f);
-  if (benchmark === null) return sameFlows.length > 0 ? [`## ${s.benchmark}`, "", ...sameFlows] : [];
-  const cagrCell = (v: number) => f.signedPct(v, 1);
-  // An index with no history is left out rather than shown as 0%.
-  const indices: [string, number | null][] = [
-    [s.msciWorld, benchmark.msciWorld],
-    [s.sp500, benchmark.sp500],
-    [s.cac40, benchmark.cac40],
-  ];
-  return [
-    `## ${s.benchmark}`, "",
-    `| ${s.indicator} | CAGR |`,
-    "|---|---|",
-    `| ${s.yourPortfolio} | **${cagrCell(benchmark.investCAGR)}** |`,
-    ...indices.filter(([, v]) => v !== null).map(([label, v]) => `| ${label} | ${cagrCell(v!)} |`),
-    "",
-    ...sameFlows,
   ];
 };
 

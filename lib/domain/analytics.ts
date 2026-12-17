@@ -49,7 +49,7 @@ export * from "@/lib/domain/analytics-export";
 // steps below; __tests__/money-characterization.test.ts pins the whole result
 // to the cent, with and without market data, and did not move.
 
-type InvestPerfRowInternal = Omit<InvestPerfRow, "returnPct" | "gainNet" | "cagr" | "realizedGain" | "soldCostBasis">;
+type InvestPerfRowInternal = Omit<InvestPerfRow, "returnPct" | "gainNet" | "cagr" | "realizedGain" | "realizedGainThisYear" | "soldCostBasis">;
 type Account = AnalyticsInput["accounts"][number];
 
 /** Everything the per-account pass accumulates. */
@@ -230,7 +230,7 @@ function addFiatAccount(t: AccountTotals, account: Account): AccountValuation {
   t.weightedSavingsRateSum += fiat.weightedRateSum;
   t.savingsBalanceWithRateCents += fiat.balanceWithRateCents;
   if (fiat.missingRate) t.accountsMissingInterestRate += 1;
-  // Meal vouchers only buy food: they are not money the runway can spend.
+  // Meal and holiday vouchers only buy food or holidays: not money the runway can spend.
   if (account.type !== "MEAL_VOUCHER") t.liquidCents += fiat.value;
   t.grossAssets += fiat.value;
   return { value: fiat.value, basis: null };
@@ -327,7 +327,7 @@ function realizedGainOfYear(sales: readonly AnalyticsSale[], accountIds: Readonl
  * held or sold, so a sale neither inflates nor erases it; the annual rate
  * spreads that same return over the years since the account's start date.
  */
-function withReturns(row: InvestPerfRowInternal, nowMs: number, realized: Realized): InvestPerfRow {
+function withReturns(row: InvestPerfRowInternal, nowMs: number, realized: Realized, realizedGainThisYear: bigint): InvestPerfRow {
   const boughtCost = row.costBasis + realized.soldCostBasis;
   const returnPct = Number(boughtCost) > 0 ? (Number(row.gain + realized.gain) / Number(boughtCost)) * 100 : 0;
   let cagr: number | null = null;
@@ -335,7 +335,7 @@ function withReturns(row: InvestPerfRowInternal, nowMs: number, realized: Realiz
     const years = (nowMs - row.investmentStartDate.getTime()) / YEAR_MS;
     if (years >= 1 / 12) cagr = annualPct(returnPct, years);
   }
-  return { ...row, realizedGain: realized.gain, soldCostBasis: realized.soldCostBasis, returnPct, gainNet: row.gain - row.tax, cagr };
+  return { ...row, realizedGain: realized.gain, realizedGainThisYear, soldCostBasis: realized.soldCostBasis, returnPct, gainNet: row.gain - row.tax, cagr };
 }
 
 /**
@@ -346,6 +346,8 @@ function withReturns(row: InvestPerfRowInternal, nowMs: number, realized: Realiz
  */
 function computeInvestmentPerformance(rows: InvestPerfRowInternal[], nowMs: number, sales: readonly AnalyticsSale[]) {
   const realized = realizedByAccount(sales);
+  const year = new Date(nowMs).getUTCFullYear();
+  const realizedThisYear = realizedByAccount(sales.filter((s) => s.date.getUTCFullYear() === year));
   const investTotalCostBasis = sumBy(rows, (r) => r.costBasis);
   const investTotalValue = sumBy(rows, (r) => r.value);
   const investTotalGain = sumBy(rows, (r) => r.gain);
@@ -362,15 +364,17 @@ function computeInvestmentPerformance(rows: InvestPerfRowInternal[], nowMs: numb
     investTotalValue,
     investTotalGain,
     investTotalRealizedGain,
-    investRealizedGainThisYear: realizedGainOfYear(sales, rowIds, new Date(nowMs).getUTCFullYear()),
-    investRealizedYear: new Date(nowMs).getUTCFullYear(),
+    investRealizedGainThisYear: realizedGainOfYear(sales, rowIds, year),
+    investRealizedYear: year,
     investTotalTax,
     // What the gross gain leaves once the latent tax is paid. The tax a sale
     // already made due is not latent, it is a debt (taxDue, lot 3).
     investTotalGainNet: investTotalGain + investTotalRealizedGain - investTotalTax,
     investReturnPct,
     investAllHaveDates: rows.length > 0 && rows.every((r) => r.investmentStartDate !== null),
-    investPerfRows: rows.map((row) => withReturns(row, nowMs, realized.get(row.id) ?? NOTHING_SOLD)),
+    investPerfRows: rows.map((row) =>
+      withReturns(row, nowMs, realized.get(row.id) ?? NOTHING_SOLD, (realizedThisYear.get(row.id) ?? NOTHING_SOLD).gain),
+    ),
   };
 }
 
@@ -383,29 +387,14 @@ const isPortfolioAccount = (type: string) => type === "INVESTMENT" || type === "
  */
 function computePortfolioReturns(input: AnalyticsInput, assetRows: readonly AssetRow[]): PortfolioReturns {
   const rows = assetRows.filter((r) => isPortfolioAccount(r.type));
-  const accountIds = new Set(rows.map((r) => r.id));
-  const realized = (input.sales ?? [])
-    .filter((s) => accountIds.has(s.accountId))
-    .reduce((sum, s) => sum + s.proceedsCents - s.costBasisCents, BigInt(0));
-  // Net money invested, as investTotalInvested, over the whole portfolio -
-  // unknown as soon as one account has a position without a cost basis.
-  const costBasis = rows.every((r) => r.costBasis !== null) ? rows.reduce((sum, r) => sum + r.costBasis!, BigInt(0)) : null;
   return portfolioReturns({
     snapshots: input.allBalances,
-    accountIds,
+    accountIds: new Set(rows.map((r) => r.id)),
     flows: input.investmentFlows ?? [],
     valueCents: rows.reduce((sum, r) => sum + r.value, BigInt(0)),
-    investedCents: costBasis === null ? null : costBasis - realized,
     indices: { msciWorld: input.msciWorldHistory, sp500: input.sp500History, cac40: input.cac40History },
     now: input.now,
   });
-}
-
-/** The indices' annual rates over the TWR's window, when that window is a year or more. */
-function benchmarkAnnualRates(returns: PortfolioReturns): AnalyticsResult["benchmarkCAGRs"] {
-  if (returns.twr?.annualizedPct == null || returns.benchmarks === null) return null;
-  const rate = (s: { annualizedPct: number | null } | null) => s?.annualizedPct ?? null;
-  return { msciWorld: rate(returns.benchmarks.msciWorld), sp500: rate(returns.benchmarks.sp500), cac40: rate(returns.benchmarks.cac40) };
 }
 
 /**
@@ -693,7 +682,6 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     investAllHaveDates: perf.investAllHaveDates,
     taxRatePea: settings.taxRatePea,
     taxRateCto: settings.taxRateCto,
-    benchmarkCAGRs: benchmarkAnnualRates(returns),
     investReturns: returns,
     garantis,
     risques,

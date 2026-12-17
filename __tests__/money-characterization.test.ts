@@ -82,7 +82,7 @@ describe("computeAnalytics with market data, pinned whole", () => {
         { accountId: "cry", recordedAt: new Date("2024-07-01T12:00:00.000Z"), balanceCents: BigInt(500_00) },
       ],
     });
-    expect(withHistory.benchmarkCAGRs?.cac40).toEqual(expect.any(Number));
+    expect(withHistory.investReturns.benchmarks?.cac40?.annualizedPct).toEqual(expect.any(Number));
   });
 });
 

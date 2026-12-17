@@ -7,6 +7,7 @@ import type {
   RealEstateAccountExport,
   AutomobileAccountExport,
   LoanAccountExport,
+  TaxDueExport,
 } from "@/lib/domain/accounts-export";
 
 /**
@@ -37,6 +38,7 @@ const S: ExportStrings = {
   colTarget: "TGT", amountBorrowed: "BORROWED", remaining: "REMAINING", taeg: "TAEG",
   duration: "DURATION", months: "MONTHS", currentPayment: "PAYMENT", totalCost: "COST",
   projectedEnd: "END", progress: "PROGRESS",
+  taxDue: "TAXDUE", taxOfYear: (year) => `TAXOF:${year}`, dueBy: "DUEBY",
   typeLabels: { CHECKING: "Compte courant", INVESTMENT: "Titres", CRYPTO: "Crypto" },
   field: (label, value) => `**${label}** : ${value}`,
 };
@@ -321,5 +323,32 @@ describe("the data-as-of line", () => {
     const strings = new Proxy({}, { get: (_t, p) => (p === "dataAsOf" ? (w: string) => `ASOF:${w}` : String(p)) });
     const analytics = buildAnalytics({} as never, new Set(), strings as never, "fr-FR", asOf).split("\n")[2];
     expect(analytics).toBe(accounts);
+  });
+});
+
+// v2.25: tax on realised gains still owed is a debt, listed after the loans.
+describe("tax due", () => {
+  const taxDue: TaxDueExport[] = [{ year: 2026, taxCents: 41_250, dueDate: "2027-09-15T12:00:00.000Z" }];
+  const withTax = (rows = taxDue) => buildMarkdown([], [], [], [], [], S, "fr-FR", null, rows);
+
+  it("lists each year's tax still owed with the day it falls due", () => {
+    const md = withTax();
+    expect(md).toContain("## TAXDUE");
+    expect(md).toContain(`- **TAXOF:2026** : ${fmt(41_250, 2)}  ·  **DUEBY** : ${F.shortDate(new Date("2027-09-15T12:00:00.000Z"))}`);
+  });
+
+  it("comes after the loans, the other debts", () => {
+    const loan: LoanAccountExport = {
+      id: "l1", name: "Prêt", institutionName: "LCL", amountBorrowedCents: 1_000_000, remainingCapitalCents: 500_000,
+      taeg: 2, durationMonths: 120, currentPaymentCents: 10_000, totalCostCents: 100_000, progressPct: 50, projectedEnd: "2030",
+    };
+    const md = buildMarkdown([], [], [], [], [loan], S, "fr-FR", null, taxDue);
+    expect(md.indexOf("## TAXDUE")).toBeGreaterThan(md.indexOf("## LOANS"));
+  });
+
+  it("prints no due date outside France, and no section when nothing is owed", () => {
+    expect(withTax([{ year: 2026, taxCents: 100, dueDate: null }])).not.toContain("DUEBY");
+    expect(withTax([])).not.toContain("TAXDUE");
+    expect(buildMarkdown([], [], [], [], [], S, "fr-FR")).not.toContain("TAXDUE");
   });
 });

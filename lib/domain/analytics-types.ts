@@ -183,6 +183,8 @@ export interface InvestPerfRow {
   investmentStartDate: Date | null;
   /** Gain locked in by this account's recorded sales, all years. */
   realizedGain: bigint;
+  /** The part of realizedGain from sales of the current calendar year (v2.25). */
+  realizedGainThisYear: bigint;
   /** Cost basis of everything this account has sold. */
   soldCostBasis: bigint;
   /** (latent + realised gain) / (cost of everything bought, held or sold):
@@ -261,12 +263,6 @@ export interface YearChange {
 export interface PerformanceRow extends MonthlyHistoryPoint {
   delta: number | null;
   deltaPct: number | null;
-}
-
-export interface BenchmarkCAGRs {
-  msciWorld: number | null;
-  sp500: number | null;
-  cac40: number | null;
 }
 
 export interface AnalyticsResult {
@@ -383,7 +379,6 @@ export interface AnalyticsResult {
   taxRateCto: number;
 
   // Benchmark comparison
-  benchmarkCAGRs: BenchmarkCAGRs | null;
 
   // Allocation radar
   garantis: bigint;

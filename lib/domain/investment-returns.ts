@@ -6,9 +6,12 @@
  *   day's external flow taken out, chained. It measures the investments, not
  *   the timing of the money put in. Needs balance snapshots and the flows of
  *   the window they cover.
- * - XIRR, money-weighted: the single annual rate that turns every external
- *   flow into today's value. It needs the WHOLE flow history, so it is only
- *   given when those flows add up to the money invested (to 2 %).
+ * - XIRR, money-weighted: the single annual rate that turns the opening value
+ *   and every external flow since into today's value (v2.25). The history
+ *   starts with what the portfolio held on its first tracked day, so it does
+ *   not need every flow since the first purchase, which the ledger rarely has.
+ * - The money invested: that same opening value plus the external flows
+ *   since, so a sale reinvested in another wrapper leaves it unchanged.
  * - The reference indices, fed the very same flows: what the same money, put
  *   in on the same days, would be worth today.
  *
@@ -21,8 +24,8 @@ const DAY_MS = 86_400_000;
 const YEAR_DAYS = 365.25;
 /** Under a year, an annual rate extrapolates noise: the cumulative figure is given alone. */
 const MIN_ANNUALISED_DAYS = 365;
-/** How close the summed flows must come to the money invested for XIRR to be trusted. */
-export const XIRR_FLOW_TOLERANCE = 0.02;
+/** XIRR is an annual rate by definition; under a month it is noise, past that it says over how long. */
+const MIN_XIRR_DAYS = 30;
 
 export interface BalanceSnapshot {
   accountId: string;
@@ -47,10 +50,20 @@ export interface TwrResult {
 }
 
 export type XirrResult =
-  | { status: "ok"; pct: number }
-  /** The flows do not add up to the money invested: history is missing. */
-  | { status: "incomplete"; flowsCents: bigint; investedCents: bigint }
+  /** `days`: the window it was annualised over (under 365, an extrapolation). */
+  | { status: "ok"; pct: number; days: number }
   | { status: "none" };
+
+/** What the window started from and the money put in since. */
+export interface OpeningBasis {
+  since: Date;
+  /** The portfolio's value at the end of the window's first day. */
+  openingValueCents: bigint;
+  /** External flows after that day, withdrawals subtracted. */
+  netFlowsCents: bigint;
+  /** openingValueCents + netFlowsCents: the money invested. */
+  investedCents: bigint;
+}
 
 const dayStart = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
@@ -165,30 +178,41 @@ export function xirr(cashflows: readonly DatedAmount[]): number | null {
   return ((low + high) / 2) * 100;
 }
 
+/** The flows the window's day-one value does not already hold. */
+export function flowsAfterOpening(flows: readonly ExternalFlow[], since: Date): ExternalFlow[] {
+  return flows.filter((f) => f.date.getTime() >= since.getTime() + DAY_MS);
+}
+
+export function openingBasis(twr: TwrResult, flows: readonly ExternalFlow[]): OpeningBasis {
+  const netFlowsCents = flowsAfterOpening(flows, twr.since).reduce((sum, f) => sum + f.amountCents, BigInt(0));
+  return {
+    since: twr.since,
+    openingValueCents: twr.startValueCents,
+    netFlowsCents,
+    investedCents: twr.startValueCents + netFlowsCents,
+  };
+}
+
 /**
- * Money-weighted return over the whole history, as a percentage a year, or
- * why there is none. `investedCents` is the money the portfolio holds net
- * (cost basis held minus realised gains): every flow ever made should add up
- * to it, and when they do not, some of the history is missing and a rate
- * computed from it would be wrong.
+ * Money-weighted return since the window opened, as a percentage a year: the
+ * opening value counts as money put in on the first day, then every flow
+ * since on its day, against `valueCents` at `now`.
  */
 export function portfolioXirr(
+  basis: OpeningBasis | null,
   flows: readonly ExternalFlow[],
   valueCents: bigint,
-  investedCents: bigint | null,
   now: Date,
 ): XirrResult {
-  if (flows.length === 0 || investedCents === null || investedCents <= BigInt(0)) return { status: "none" };
-  const flowsCents = flows.reduce((sum, f) => sum + f.amountCents, BigInt(0));
-  const gap = Math.abs(Number(flowsCents - investedCents));
-  if (gap > Number(investedCents) * XIRR_FLOW_TOLERANCE) return { status: "incomplete", flowsCents, investedCents };
-  const days = (now.getTime() - flows[0].date.getTime()) / DAY_MS;
-  if (days < MIN_ANNUALISED_DAYS) return { status: "none" };
+  if (basis === null || basis.openingValueCents <= BigInt(0)) return { status: "none" };
+  const days = Math.floor((now.getTime() - basis.since.getTime()) / DAY_MS);
+  if (MIN_XIRR_DAYS > days) return { status: "none" };
   const pct = xirr([
-    ...flows.map((f) => ({ date: f.date, amount: -Number(f.amountCents) })),
+    { date: basis.since, amount: -Number(basis.openingValueCents) },
+    ...flowsAfterOpening(flows, basis.since).map((f) => ({ date: f.date, amount: -Number(f.amountCents) })),
     { date: now, amount: Number(valueCents) },
   ]);
-  return pct === null ? { status: "none" } : { status: "ok", pct };
+  return pct === null ? { status: "none" } : { status: "ok", pct, days };
 }
 
 /** Last close on or before `date` (binary search, series sorted by date), else the first one after. */
@@ -232,10 +256,7 @@ export function simulateIndex(
   const startClose = closeOn(sorted, twr.since)!;
   const endClose = closeOn(sorted, now)!;
   let units = Number(twr.startValueCents) / startClose;
-  for (const f of flows) {
-    if (f.date.getTime() < twr.since.getTime() + DAY_MS) continue; // the day-one value already holds them
-    units += Number(f.amountCents) / closeOn(sorted, f.date)!;
-  }
+  for (const f of flowsAfterOpening(flows, twr.since)) units += Number(f.amountCents) / closeOn(sorted, f.date)!;
   const cumulativePct = (endClose / startClose - 1) * 100;
   return {
     cumulativePct,
@@ -253,6 +274,8 @@ export interface BenchmarkSeries {
 export interface PortfolioReturns {
   twr: TwrResult | null;
   xirr: XirrResult;
+  /** The money invested: the opening value plus the external flows since. Null without a window. */
+  opening: OpeningBasis | null;
   /** The portfolio's value on the last day of the window. */
   endValueCents: bigint;
   /** The same window and the same flows, run through each index. */
@@ -265,16 +288,17 @@ export function portfolioReturns(input: {
   accountIds: ReadonlySet<string>;
   flows: readonly ExternalFlow[];
   valueCents: bigint;
-  investedCents: bigint | null;
   indices: BenchmarkSeries;
   now: Date;
 }): PortfolioReturns {
   const values = dailyPortfolioValues(input.snapshots, input.accountIds, input.now);
   const twr = timeWeightedReturn(values, input.flows);
   const run = (series: readonly PricePoint[]) => (twr ? simulateIndex(series, twr, input.flows, input.now) : null);
+  const opening = twr ? openingBasis(twr, input.flows) : null;
   return {
     twr,
-    xirr: portfolioXirr(input.flows, input.valueCents, input.investedCents, input.now),
+    xirr: portfolioXirr(opening, input.flows, input.valueCents, input.now),
+    opening,
     endValueCents: values.at(-1)?.valueCents ?? BigInt(0),
     benchmarks: twr
       ? { msciWorld: run(input.indices.msciWorld), sp500: run(input.indices.sp500), cac40: run(input.indices.cac40) }

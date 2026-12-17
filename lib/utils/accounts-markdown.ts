@@ -6,13 +6,14 @@
  * buildMarkdown at 30 cyclomatic complexity, and it was sitting inside a
  * component where nothing could test it.
  */
-import { dataAsOfLines, exportFormat, nameMentions } from "@/lib/utils/markdown-export";
+import { dataAsOfLines, exportFormat, nameMentions, type ExportFormat } from "@/lib/utils/markdown-export";
 import type {
   FiatAccountExport,
   InvestAccountExport,
   RealEstateAccountExport,
   AutomobileAccountExport,
   LoanAccountExport,
+  TaxDueExport,
 } from "@/lib/domain/accounts-export";
 import { baseCurrency } from "@/lib/utils/base-currency";
 
@@ -27,6 +28,10 @@ export type ExportStrings = {
   realEstate: string;
   autos: string;
   loans: string;
+  // v2.25 - tax on realised gains still owed.
+  taxDue: string;
+  taxOfYear: (year: number) => string;
+  dueBy: string;
   balance: string;
   delta: string;
   total: string;
@@ -74,6 +79,20 @@ function accountHeading(institution: string, qualifiers: Array<string | null>, n
   return `### ${parts.join(" · ")} - ${name}`;
 }
 
+/** Each year's tax still owed and when it falls due; nothing when none is. */
+function taxDueLines(taxDue: readonly TaxDueExport[] | undefined, s: ExportStrings, f: ExportFormat): string[] {
+  if (!taxDue || taxDue.length === 0) return [];
+  return [
+    `## ${s.taxDue}`, "",
+    ...taxDue.map((y) => {
+      const due = y.dueDate ? `  ·  ${s.field(s.dueBy, f.shortDate(new Date(y.dueDate)))}` : "";
+      // To the cent: it is what the tax office will debit.
+      return `- ${s.field(s.taxOfYear(y.year), f.money(y.taxCents, 2))}${due}`;
+    }),
+    "",
+  ];
+}
+
 // Single-pass markdown builder covering every account-type section - see
 // __tests__/export-completeness.test.ts, which specifically depends on every
 // field being wired into this one function so a completeness check can find
@@ -88,7 +107,9 @@ export function buildMarkdown(
   s: ExportStrings,
   intlLocale: string,
   /** ISO instant the data was last recorded (lib/services/data-as-of.ts). */
-  dataAsOf?: string | null
+  dataAsOf?: string | null,
+  /** v2.25: tax on realised gains still owed, a debt like the loans above it. */
+  taxDue?: readonly TaxDueExport[]
 ): string {
   const f = exportFormat(intlLocale);
   const item = (label: string, value: string) => `- ${s.field(label, value)}`;
@@ -194,5 +215,6 @@ export function buildMarkdown(
     }
   }
 
+  lines.push(...taxDueLines(taxDue, s, f));
   return lines.join("\n");
 }

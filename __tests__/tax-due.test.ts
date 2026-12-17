@@ -35,12 +35,14 @@ describe("computeTaxDue", () => {
     expect(computeTaxDue([sale("cto", "2026-03-10", 10_000, 8_000)], scale, FR).unsettledCents).toBe(BigInt(372_00));
   });
 
-  it("is due in September of the next year, and no longer counts once that has passed", () => {
+  it("is due on 15 September of the next year, and no longer counts once that has passed", () => {
     const sales = [sale("cto", "2026-03-10", 10_000, 8_000)];
     const [year] = computeTaxDue(sales, ACCOUNTS, FR).years;
-    expect(year.dueDate!.toISOString().slice(0, 10)).toBe("2027-09-30");
+    expect(year.dueDate!.toISOString().slice(0, 10)).toBe("2027-09-15");
     expect(year.settled).toBe(false);
-    const later = computeTaxDue(sales, ACCOUNTS, { ...FR, now: new Date("2027-10-01T12:00:00.000Z") });
+    const dueDay = computeTaxDue(sales, ACCOUNTS, { ...FR, now: new Date("2027-09-15T12:00:00.000Z") });
+    expect(dueDay.years[0].settled).toBe(false);
+    const later = computeTaxDue(sales, ACCOUNTS, { ...FR, now: new Date("2027-09-16T12:00:00.000Z") });
     expect(later.years[0].settled).toBe(true);
     expect(later.unsettledCents).toBe(BigInt(0));
   });

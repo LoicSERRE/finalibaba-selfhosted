@@ -67,6 +67,14 @@ export type AutomobileAccountExport = {
   depreciationPct: number | null;
 };
 
+/** v2.25: a tax year's tax on realised gains, still owed. */
+export type TaxDueExport = {
+  year: number;
+  taxCents: number;
+  /** ISO, null outside France. */
+  dueDate: string | null;
+};
+
 export type LoanAccountExport = {
   id: string;
   name: string;

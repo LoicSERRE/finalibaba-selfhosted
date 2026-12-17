@@ -13,6 +13,7 @@ import type {
   RealEstateAccountExport,
   AutomobileAccountExport,
   LoanAccountExport,
+  TaxDueExport,
 } from "@/lib/domain/accounts-export";
 import { buildMarkdown, type ExportStrings } from "@/lib/utils/accounts-markdown";
 
@@ -28,6 +29,8 @@ type Props = {
   loanAccounts: LoanAccountExport[];
   /** ISO, see lib/services/data-as-of.ts. */
   dataAsOf: string | null;
+  /** v2.25: tax on realised gains still owed. */
+  taxDue?: TaxDueExport[];
 };
 
 export function ExportAccountsButton({
@@ -37,6 +40,7 @@ export function ExportAccountsButton({
   automobileAccounts,
   loanAccounts,
   dataAsOf,
+  taxDue,
 }: Readonly<Props>) {
   const t = useTranslations("exportAccounts");
   const ta = useTranslations("accountTypes");
@@ -158,6 +162,9 @@ export function ExportAccountsButton({
         CRYPTO: ta("CRYPTO"),
       },
       field: (label, value) => t("mdField", { label, value }),
+      taxDue: t("mdTaxDue"),
+      taxOfYear: (year) => t("mdTaxOfYear", { year }),
+      dueBy: t("mdDueBy"),
     };
 
     const md = buildMarkdown(
@@ -168,7 +175,8 @@ export function ExportAccountsButton({
       loanAccounts.filter((a) => selected.has(a.id)),
       exportStrings,
       intlLocale,
-      dataAsOf
+      dataAsOf,
+      taxDue
     );
     downloadFile(md, t("mdFileName"));
     setOpen(false);

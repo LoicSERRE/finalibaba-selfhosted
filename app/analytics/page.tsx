@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db/prisma";
+import { loadPeaDepositsExport } from "@/lib/services/pea-deposits";
 import { getViewContext } from "@/lib/auth-context";
 import { loadCompanyShares } from "@/lib/services/net-worth";
 import { loadTaxContext } from "@/lib/services/tax-due";
@@ -121,10 +122,14 @@ export default async function AnalyticsPage() {
     // The rows that can carry money into or out of the investment accounts
     // (lib/domain/investment-flows.ts sorts out which ones do): TWR and XIRR.
     prisma.transaction.findMany({
-      where: { accountId: { in: accountIds }, OR: [{ isSecuritiesMovement: true }, { isInternalTransfer: true }] },
+      // A row the user confirmed (scripts/reclassify-flows.ts) counts as they said, whatever its flags.
+      where: {
+        accountId: { in: accountIds },
+        OR: [{ isSecuritiesMovement: true }, { isInternalTransfer: true }, { flowKindOverride: { not: null } }],
+      },
       select: {
-        id: true, accountId: true, date: true, label: true, amountCents: true,
-        isSecuritiesMovement: true, isInternalTransfer: true, internalTransferPairId: true, sourceEventType: true,
+        id: true, accountId: true, date: true, label: true, amountCents: true, isSecuritiesMovement: true,
+        isInternalTransfer: true, internalTransferPairId: true, sourceEventType: true, flowKindOverride: true,
       },
     }),
   ]);
@@ -211,7 +216,7 @@ export default async function AnalyticsPage() {
       (k) => [k, ta(k)]
     )
   );
-  const analyticsExport = buildAnalyticsExport(result, allocationLabels, typeLabels);
+  const analyticsExport = buildAnalyticsExport(result, allocationLabels, typeLabels, await loadPeaDepositsExport(accounts));
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
