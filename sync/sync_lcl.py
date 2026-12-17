@@ -20,6 +20,7 @@ from db import (
     infer_account_type,
     is_sync_ignored,
     legacy_composite_sync_id,
+    promote_account_to_employee_savings,
     promote_account_to_loan,
     record_balance,
     record_loan,
@@ -165,6 +166,7 @@ def _sync_account(cur, institution_id, account) -> dict | None:
         account_type=account_type,
         institution_id=institution_id,
     )
+    promote_account_to_employee_savings(cur, account_db_id, account.label)
     loan = woob_loans.as_chosen(loan, user_account_type(cur, account_db_id))
     if loan is not None:
         balance_cents = -abs(balance_cents)

@@ -31,6 +31,7 @@ from db import (
     upsert_holding,
     write_sync_log,
 )
+from disposals import match_sale_credits, record_disposals, snapshot_holdings
 
 log = logging.getLogger(__name__)
 
@@ -503,6 +504,9 @@ async def _fetch_all(
 # ── DB sync ───────────────────────────────────────────────────────────────────
 
 def _sync_positions(cur, positions: list, account_id: str, acc_type_label: str, prices: dict, neon_quantities: dict) -> int:
+    # What was held before this sync, so a sold position becomes a Sale
+    # instead of silently disappearing (disposals.record_disposals).
+    before = snapshot_holdings(cur, account_id)
     # Purge holdings no longer in TR portfolio (sold positions)
     current_isins = {_position_isin(pos) for pos in positions if _position_isin(pos)}
     if current_isins:
@@ -537,6 +541,7 @@ def _sync_positions(cur, positions: list, account_id: str, acc_type_label: str, 
             acc_type_label, resolved["name"], resolved["isin"], resolved["quantity"], resolved["price_cents"],
         )
     record_balance(cur, account_id, total_cents)
+    record_disposals(cur, account_id, before)
     return total_cents
 
 
@@ -639,8 +644,10 @@ def _fetch_and_write_once(
     # Sync each account type to DB
     total_positions = 0
     summary_parts = []
+    position_account_ids = []
     for acc_type, positions in positions_by_type.items():
         account_id = _get_or_create_account(cur, institution_id, acc_type, scope_institution_id)
+        position_account_ids.append(account_id)
         count_cents = _sync_positions(cur, positions, account_id, acc_type, prices, neon_quantities)
         total_positions += len(positions)
         summary_parts.append(f"{acc_type}: {len(positions)} pos ({count_cents/100:.0f}€)")
@@ -655,6 +662,11 @@ def _fetch_and_write_once(
     tx_count = _sync_transactions(cur, cash_account_id, timeline_items)
     if tx_count:
         summary_parts.append(f"{tx_count} transaction(s)")
+    # A sale's proceeds land on the cash account: now that its history is in,
+    # swap each estimated sale for the real credit.
+    matched = match_sale_credits(cur, cash_account_id, position_account_ids)
+    if matched:
+        summary_parts.append(f"{matched} sale(s) matched")
 
     # XF000* ISINs (TR crypto) always belong in the CRYPTO account, never in CTO.
     # Purge unconditionally so stale entries from previous syncs are removed.

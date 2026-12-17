@@ -323,3 +323,32 @@ def test_an_account_the_user_stopped_syncing_is_not_imported_again(cur):
     assert cur.fetchone()["n"] == 0
     # Only that account: the institution's others still come in.
     assert sync_woob._sync_account(cur, institution_id, "Bank", Account(id="perso", label="PERSO", balance=Decimal(10)))
+
+
+def test_a_company_savings_plan_synced_as_checking_is_retyped(cur):
+    # v2.24: accounts created before EMPLOYEE_SAVINGS existed got the CHECKING
+    # fallback, and upsert_account never rewrites a type.
+    import sync_woob
+    from db import upsert_account
+
+    institution_id = f"test-inst-{uuid.uuid4().hex[:8]}"
+    cur.execute('INSERT INTO "Institution" (id, name, "createdAt") VALUES (%s, %s, NOW())', (institution_id, "Bank test"))
+    account_id = upsert_account(
+        cur, sync_id=f"woob:{institution_id}:pee", name="PEE ACME", account_type="CHECKING", institution_id=institution_id
+    )
+    summary = sync_woob._sync_account(cur, institution_id, "Bank", Account(id="pee", label="PEE ACME", balance=Decimal("4200.00")))
+    assert summary["account_db_id"] == account_id
+    assert _account(cur, account_id)["type"] == "EMPLOYEE_SAVINGS"
+
+
+def test_a_company_savings_plan_the_user_typed_stays_what_they_said(cur):
+    import sync_woob
+
+    institution_id = f"test-inst-{uuid.uuid4().hex[:8]}"
+    cur.execute('INSERT INTO "Institution" (id, name, "createdAt") VALUES (%s, %s, NOW())', (institution_id, "Bank test"))
+    plan = Account(id="pee", label="PEE ACME", balance=Decimal("4200.00"))
+    account_id = sync_woob._sync_account(cur, institution_id, "Bank", plan)["account_db_id"]
+    assert _account(cur, account_id)["type"] == "EMPLOYEE_SAVINGS"
+    _pick_type(cur, account_id, "CHECKING")
+    sync_woob._sync_account(cur, institution_id, "Bank", plan)
+    assert _account(cur, account_id)["type"] == "CHECKING"
