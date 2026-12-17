@@ -27,6 +27,8 @@ export interface ReviewAccount {
   type: string;
   investmentSubtype: string | null;
   institutionId: string | null;
+  /** An institution is shared by every user: a sale is matched within one user's accounts. */
+  userId: string;
 }
 
 export interface ReviewSale {
@@ -40,9 +42,9 @@ export type ReviewItem =
   | { type: "FLOW"; tx: FlowTransaction; proposed: FlowKind; reason: FlowAmbiguity }
   | { type: "SALE"; tx: FlowTransaction; instrument: string; candidates: ReviewAccount[] };
 
-/** Days either side of a credit an unmatched synced sale may still claim it (sync/disposals.py MATCH_WINDOW_DAYS). */
 const AMOUNT = /^\d+([.,]\d{1,2})?$/;
 
+/** Days either side of a credit an unmatched synced sale may still claim it (sync/disposals.py MATCH_WINDOW_DAYS). */
 const SYNC_MATCH_WINDOW_MS = 5 * 86_400_000;
 
 /** "Fonds A - Verkaufsorder" -> "Fonds A". */
@@ -69,8 +71,10 @@ export function reviewFlows(
       continue;
     }
     if (flow.kind !== "SELL" || portfolio.has(tx.accountId) || linked.has(tx.id)) continue;
-    const institution = byId.get(tx.accountId)?.institutionId ?? null;
-    const candidates = accounts.filter((a) => portfolio.has(a.id) && a.institutionId === institution);
+    const credited = byId.get(tx.accountId);
+    const candidates = accounts.filter(
+      (a) => portfolio.has(a.id) && a.institutionId === (credited?.institutionId ?? null) && a.userId === credited?.userId,
+    );
     const claimed = pendingSync.some(
       (s) => candidates.some((c) => c.id === s.accountId) && Math.abs(s.date.getTime() - tx.date.getTime()) <= SYNC_MATCH_WINDOW_MS,
     );

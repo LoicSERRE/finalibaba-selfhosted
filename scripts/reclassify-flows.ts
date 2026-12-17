@@ -49,7 +49,7 @@ async function load() {
   if (username && !user) throw new Error(`No user named ${username}.`);
   const accounts = await prisma.account.findMany({
     where: user ? { userId: user.id } : {},
-    select: { id: true, name: true, type: true, investmentSubtype: true, institutionId: true },
+    select: { id: true, name: true, type: true, investmentSubtype: true, institutionId: true, userId: true },
   });
   const ids = accounts.map((a) => a.id);
   const [transactions, sales] = await Promise.all([
