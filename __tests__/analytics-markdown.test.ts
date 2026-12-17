@@ -27,6 +27,17 @@ const ALL: Section[] = [
   "benchmark", "radar", "topActifs", "financement", "historique",
 ];
 
+/** v2.25's parameterised strings, echoed the same way as those below. */
+const V225_ECHOES: Record<string, (arg: unknown) => string> = {
+  xirrShortSuffix: (days) => `:SHORT:${days}`,
+  investedLine: (p) => `INVESTED:${JSON.stringify(p)}`,
+  peaDepositsLine: (p) => `PEADEPOSITS:${JSON.stringify(p)}`,
+  peaOverCeilingLine: (p) => `PEAOVER:${JSON.stringify(p)}`,
+  realizedHeading: (year) => `REALIZEDHEADING:${year}`,
+  colRealizedYear: (year) => `COLREALIZEDYEAR:${year}`,
+  colTwrWindow: (p) => `COLTWR:${JSON.stringify(p)}`,
+};
+
 /** Every string is its own key, so an assertion names what it is looking at. */
 const S = new Proxy({} as AnalyticsExportStrings, {
   get(_t, prop: string) {
@@ -43,7 +54,7 @@ const S = new Proxy({} as AnalyticsExportStrings, {
     if (prop === "twrLine") return (p: Record<string, string>) => `TWR:${JSON.stringify(p)}`;
     if (prop === "twrAnnualSuffix") return (annual: string) => `:ANNUAL:${annual}`;
     if (prop === "xirrLine") return (rate: string) => `XIRR:${rate}`;
-    if (prop === "xirrIncompleteLine") return (p: Record<string, string>) => `XIRRINCOMPLETE:${JSON.stringify(p)}`;
+    if (prop in V225_ECHOES) return V225_ECHOES[prop];
     if (prop === "sameFlowsHeading") return (since: string) => `SAMEFLOWS:${since}`;
     if (prop === "yearChangeFromMonth") return (month: string) => `FROMMONTH:${month}`;
     if (prop === "dataAsOf") return (when: string) => `DATAASOF:${when}`;
@@ -152,7 +163,7 @@ describe("a selected section with nothing to say prints nothing", () => {
 
   it("drops the benchmark section when no index could be fetched", () => {
     const data = payload({ msciWorldHistory: [], sp500History: [], cac40History: [] });
-    expect(data.benchmark).toBeNull();
+    expect(data.investReturns.benchmarks?.msciWorld ?? null).toBeNull();
     expect(build(["benchmark"], data)).not.toContain("## BENCHMARK");
   });
 });
@@ -336,11 +347,35 @@ describe("the returns lines (v2.24)", () => {
     expect(md).toMatch(/TWR:\{"since":"1 janv\. 2024","cumulative":"\+37,5 %"\}:ANNUAL:\+13,/);
   });
 
-  it("says why there is no XIRR when the flows do not add up to the money invested", () => {
-    // 500 of flows found against 100 invested (the fixture's cost basis).
-    expect(plain(build(["performance"], withHistory()))).toContain('XIRRINCOMPLETE:{"flows":"500 €","invested":"100 €"}');
+  // v2.25: the money invested is the window's opening value plus the
+  // external flows since, the base the XIRR also starts from.
+  it("prints the money invested: the opening value, then the external flows since", () => {
+    expect(plain(build(["performance"], withHistory()))).toContain(
+      'INVESTED:{"since":"1 janv. 2024","invested":"1 500 €","opening":"1 000 €","flows":"+500 €"}',
+    );
   });
 
+  it("gives the XIRR from that base, and says how short the window is under a year", () => {
+    const md = plain(build(["performance"], withHistory()));
+    expect(md).toMatch(/^XIRR:\+\d+,\d %$/m);
+    // The fixture's today is 28 July 2026: 208 days since 1 January.
+    const recent = payload({
+      allBalances: [
+        { accountId: "cto", recordedAt: at("2026-01-01"), balanceCents: BigInt(1_000_00) },
+        { accountId: "cto", recordedAt: at("2026-07-28"), balanceCents: BigInt(2_000_00) },
+      ],
+    });
+    expect(plain(build(["performance"], recent))).toMatch(/^XIRR:[^\n]*:SHORT:208$/m);
+  });
+
+  it("states each index's measure in its column header: the TWR, and the same flows' end value", () => {
+    const md = plain(build(["benchmark"], withHistory()));
+    const header = md.split("\n").find((l) => l.startsWith("| INDICATOR |"));
+    expect(header).toContain('| COLTWR:{"since":"1 janv. 2024","until":"');
+    expect(header).toMatch(/\| COLSIMULATEDVALUE \|$/);
+    // One table: no CAGR row left from before v2.25.
+    expect(md).not.toContain("CAGR");
+  });
   it("runs the index with the same money: the starting value, then the flow at that day's close", () => {
     const md = plain(build(["benchmark"], withHistory()));
     expect(md).toContain("SAMEFLOWS:1 janv. 2024");
@@ -415,3 +450,52 @@ function ctoAccount() {
     history: [],
   };
 }
+
+// v2.25: each account's realised gains, the PEA pay-ins and when the tax falls due.
+describe("the v2.25 export lines", () => {
+  const plain = (text: string) => text.replaceAll(/[\u00a0\u202f]/g, " ");
+  /** The fixture's today is in 2026. */
+  const year = 2026;
+  const sale = (date: string) => ({
+    accountId: "cto", date: new Date(date), proceedsCents: BigInt(550_00), costBasisCents: BigInt(500_00),
+  });
+
+  it("lists the realised gain per account, this year's beside every year's", () => {
+    const md = plain(build(["performance"], payload({
+      sales: [sale(`${year}-03-02T12:00:00.000Z`), sale(`${year - 1}-03-02T12:00:00.000Z`)],
+    })));
+    expect(md).toContain(`REALIZEDHEADING:${year}`);
+    expect(md).toContain(`| COLACCOUNT | COLREALIZEDYEAR:${year} | COLREALIZEDTOTAL |`);
+    expect(md).toMatch(/\| CTO[^|]* \| \+50 € \| \+100 € \|/);
+  });
+
+  it("prints no realised gains table when nothing was sold", () => {
+    expect(build(["performance"])).not.toContain("REALIZEDHEADING");
+  });
+
+  it("prints each PEA's pay-ins against the ceiling, and says when it is over", () => {
+    const pea = { name: "PEA", depositedCents: 20_000_00, remainingCents: 130_000_00, ceilingCents: 150_000_00, overCeiling: false, since: "2024-02-01T12:00:00.000Z" };
+    const over = { ...pea, name: "PEA 2", depositedCents: 151_000_00, remainingCents: 0, overCeiling: true };
+    const md = plain(build(["performance"], { ...payload(), peaDeposits: [pea, over] }));
+    expect(md).toContain('PEADEPOSITS:{"name":"PEA","deposited":"20 000 €","ceiling":"150 000 €","remaining":"130 000 €","since":"1 févr. 2024"}');
+    expect(md).toContain('PEAOVER:{"name":"PEA 2","deposited":"151 000 €","ceiling":"150 000 €"}');
+  });
+
+  it("carries the earliest unpaid due date into the export, as the day it names", () => {
+    const data = payload({ sales: [sale(`${year}-03-02T12:00:00.000Z`)], taxContext: { country: "FR", paidYears: new Set() } });
+    expect(data.unsettledTaxDue).toBeGreaterThan(0);
+    expect(data.taxDueBy).toBe(`${year + 1}-09-15T12:00:00.000Z`);
+    const paid = payload({ sales: [sale(`${year}-03-02T12:00:00.000Z`)], taxContext: { country: "FR", paidYears: new Set([year]) } });
+    expect(paid.taxDueBy).toBeNull();
+  });
+
+  it("dates the tax owed by the day it names, whatever the reader's time zone", () => {
+    const data = { ...payload(), unsettledTaxDue: 100_00, taxDueBy: "2027-09-15T12:00:00.000Z" };
+    const rows = build(["resume"], data).split("\n").filter((l) => l.startsWith("| TAXDUEBY |"));
+    expect(rows.map(plain)).toEqual(["| TAXDUEBY | 15 sept. 2027 |"]);
+    // The amount to the cent: it is what will be debited.
+    expect(build(["resume"], { ...data, unsettledTaxDue: 123_45 }).split("\n").filter((l) => l.startsWith("| TAXDUE |")).map(plain))
+      .toEqual(["| TAXDUE | 123,45 € |"]);
+    expect(build(["resume"], { ...data, unsettledTaxDue: 0 })).not.toContain("TAXDUEBY");
+  });
+});

@@ -129,7 +129,6 @@ exports[`computeAnalytics with market data, pinned whole > produces exactly the 
       "value": "950000n",
     },
   ],
-  "benchmarkCAGRs": null,
   "borrowedFundsHeldCents": "0n",
   "debtAccounts": [
     {
@@ -345,6 +344,7 @@ exports[`computeAnalytics with market data, pinned whole > produces exactly the 
       "investmentStartDate": "2021-03-15T12:00:00.000Z",
       "name": "PEA",
       "realizedGain": "0n",
+      "realizedGainThisYear": "0n",
       "returnPct": 23.45,
       "soldCostBasis": "0n",
       "subtype": "PEA",
@@ -361,6 +361,7 @@ exports[`computeAnalytics with market data, pinned whole > produces exactly the 
       "investmentStartDate": "2024-01-01T12:00:00.000Z",
       "name": "CTO",
       "realizedGain": "0n",
+      "realizedGainThisYear": "0n",
       "returnPct": 8.311475409836065,
       "soldCostBasis": "0n",
       "subtype": "CTO",
@@ -374,6 +375,7 @@ exports[`computeAnalytics with market data, pinned whole > produces exactly the 
   "investReturns": {
     "benchmarks": null,
     "endValueCents": "0n",
+    "opening": null,
     "twr": null,
     "xirr": {
       "status": "none",
@@ -669,7 +671,6 @@ exports[`computeAnalytics, pinned whole > produces exactly the figures it produc
       "value": "950000n",
     },
   ],
-  "benchmarkCAGRs": null,
   "borrowedFundsHeldCents": "0n",
   "debtAccounts": [
     {
@@ -828,6 +829,7 @@ exports[`computeAnalytics, pinned whole > produces exactly the figures it produc
       "investmentStartDate": "2021-03-15T12:00:00.000Z",
       "name": "PEA",
       "realizedGain": "0n",
+      "realizedGainThisYear": "0n",
       "returnPct": 23.45,
       "soldCostBasis": "0n",
       "subtype": "PEA",
@@ -844,6 +846,7 @@ exports[`computeAnalytics, pinned whole > produces exactly the figures it produc
       "investmentStartDate": "2024-01-01T12:00:00.000Z",
       "name": "CTO",
       "realizedGain": "0n",
+      "realizedGainThisYear": "0n",
       "returnPct": -25,
       "soldCostBasis": "0n",
       "subtype": "CTO",
@@ -857,6 +860,7 @@ exports[`computeAnalytics, pinned whole > produces exactly the figures it produc
   "investReturns": {
     "benchmarks": null,
     "endValueCents": "0n",
+    "opening": null,
     "twr": null,
     "xirr": {
       "status": "none",

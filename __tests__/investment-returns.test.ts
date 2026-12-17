@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { externalInvestmentFlows, type FlowTransaction } from "@/lib/domain/investment-flows";
 import {
   dailyPortfolioValues,
+  openingBasis,
   portfolioXirr,
   simulateIndex,
   timeWeightedReturn,
@@ -149,25 +150,62 @@ describe("xirr", () => {
   });
 });
 
-describe("portfolioXirr", () => {
-  const flows = [{ date: day("2024-01-01"), amountCents: BigInt(10_000_00) }];
-  const now = day("2026-01-01");
+// v2.25: the history starts with what the portfolio already held on the
+// first tracked day, so neither the money invested nor the XIRR needs every
+// flow since the first purchase.
+const window = (since: string, startEuros: number) => ({
+  since: day(since, 0), days: 0, cumulativePct: 0, annualizedPct: null, startValueCents: BigInt(startEuros * 100),
+});
 
-  it("is given when the flows add up to the money invested, to 2 %", () => {
-    const result = portfolioXirr(flows, BigInt(12_100_00), BigInt(10_150_00), now);
-    expect(result.status).toBe("ok");
-    expect(result.status === "ok" && result.pct).toBeCloseTo(10, 0);
-  });
-
-  it("says the history is incomplete when they do not", () => {
-    expect(portfolioXirr(flows, BigInt(12_100_00), BigInt(10_300_00), now)).toEqual({
-      status: "incomplete", flowsCents: BigInt(10_000_00), investedCents: BigInt(10_300_00),
+describe("openingBasis", () => {
+  it("is the value on the first tracked day plus the external flows after it", () => {
+    const flows = [
+      { date: day("2026-04-01"), amountCents: BigInt(700_00) }, // day one: the opening value holds it
+      { date: day("2026-06-01"), amountCents: BigInt(2_000_00) },
+      { date: day("2026-09-01"), amountCents: BigInt(-500_00) },
+    ];
+    expect(openingBasis(window("2026-04-01", 10_000), flows)).toEqual({
+      since: day("2026-04-01", 0), openingValueCents: BigInt(10_000_00), netFlowsCents: BigInt(1_500_00), investedCents: BigInt(11_500_00),
     });
   });
 
-  it("is not given without a cost basis or under a year", () => {
-    expect(portfolioXirr(flows, BigInt(12_100_00), null, now).status).toBe("none");
-    expect(portfolioXirr(flows, BigInt(12_100_00), BigInt(10_000_00), day("2024-06-01")).status).toBe("none");
+  it("does not move when a sale is reinvested in another wrapper", () => {
+    // Fictional: a CTO sale credited to the broker's cash, then paid into the PEA.
+    const rows = [
+      tx({ id: "sell", amountCents: BigInt(3_000_00), label: "Fund A - Verkaufsorder", date: day("2026-06-10") }),
+      tx({ id: "payin", amountCents: BigInt(-3_000_00), label: "Fund B - PEA", sourceEventType: "PEA_DEPOSIT_DEBIT", date: day("2026-06-10") }),
+      tx({ id: "buy", accountId: "pea", amountCents: BigInt(3_000_00), label: "Fund B - PEA", isSecuritiesMovement: false, date: day("2026-06-10") }),
+    ];
+    const flows = externalInvestmentFlows(rows, PORTFOLIO);
+    expect(openingBasis(window("2026-04-01", 10_000), flows).investedCents).toBe(BigInt(10_000_00));
+  });
+});
+
+describe("portfolioXirr", () => {
+  const now = day("2026-01-01");
+
+  it("starts from the opening value: 10 000 grown to 11 000 in a year is 10 %", () => {
+    const basis = openingBasis(window("2025-01-01", 10_000), []);
+    const result = portfolioXirr(basis, [], BigInt(11_000_00), now);
+    expect(result.status === "ok" && result.pct).toBeCloseTo(10, 0);
+  });
+
+  it("weighs a later deposit by the time it was invested", () => {
+    // 10 000 on day one, 10 000 six months later, 20 500 after a year:
+    // 10 000 (1 + r) + 10 000 (1 + r)^0.5 = 20 500 gives r = 3.3 %.
+    const flows = [{ date: day("2025-07-02"), amountCents: BigInt(10_000_00) }];
+    const result = portfolioXirr(openingBasis(window("2025-01-01", 10_000), flows), flows, BigInt(20_500_00), now);
+    expect(result.status === "ok" && result.pct).toBeCloseTo(3.3, 1);
+  });
+
+  it("is given under a year, saying over how many days it was annualised", () => {
+    const basis = openingBasis(window("2025-04-01", 10_000), []);
+    expect(portfolioXirr(basis, [], BigInt(10_500_00), now)).toMatchObject({ status: "ok", days: 275 });
+  });
+
+  it("is not given without an opening value or over less than a month", () => {
+    expect(portfolioXirr(null, [], BigInt(11_000_00), now).status).toBe("none");
+    expect(portfolioXirr(openingBasis(window("2025-12-10", 10_000), []), [], BigInt(11_000_00), now).status).toBe("none");
   });
 });
 

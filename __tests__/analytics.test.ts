@@ -227,10 +227,10 @@ describe("computeAnalytics", () => {
 
     const result = computeAnalytics(input);
 
-    expect(result.benchmarkCAGRs).not.toBeNull();
-    expect(result.benchmarkCAGRs!.msciWorld).not.toBeNull();
-    expect(result.benchmarkCAGRs!.msciWorld!).toBeCloseTo(5, 0);
-    expect(result.investCAGR!).toBeGreaterThan(result.benchmarkCAGRs!.msciWorld!);
+    const index = result.investReturns.benchmarks!.msciWorld!;
+    expect(index.annualizedPct!).toBeCloseTo(5, 0);
+    // The same measure on both sides: the portfolio's TWR against the index's.
+    expect(result.investReturns.twr!.annualizedPct!).toBeGreaterThan(index.annualizedPct!);
   });
 
   it("prioritizes declared monthly savings over the month-over-month delta for savings rate", () => {
@@ -825,7 +825,7 @@ describe("computeAnalytics - sale at a gain reinvested in another wrapper", () =
   });
 
   it("keeps the benchmark comparison unchanged", () => {
-    expect(after.benchmarkCAGRs!.msciWorld!).toBeCloseTo(before.benchmarkCAGRs!.msciWorld!, 6);
+    expect(after.investReturns.benchmarks!.msciWorld!.cumulativePct).toBeCloseTo(before.investReturns.benchmarks!.msciWorld!.cumulativePct, 6);
     expect(after.investReturns.benchmarks!.msciWorld!.valueCents).toBe(before.investReturns.benchmarks!.msciWorld!.valueCents);
   });
 
@@ -856,6 +856,17 @@ describe("computeAnalytics - runway counts current accounts", () => {
     expect(result.runwayMonths).toBeCloseTo(8.5, 6);
     // The savings-only figure is still there for what reads it.
     expect(result.savingsCents).toBe(BigInt(6000_00));
+  });
+
+  // v2.25: the meal voucher type also holds holiday vouchers, and a company
+  // savings plan is locked in: neither is cash the runway can spend.
+  it("leaves holiday vouchers and a company savings plan out of the cash and the runway", () => {
+    const holiday = account({ id: "cv", type: "MEAL_VOUCHER", history: [{ balanceCents: BigInt(400_00) }] });
+    const pee = account({ id: "pee", type: "EMPLOYEE_SAVINGS", history: [{ balanceCents: BigInt(3000_00) }] });
+    const result = computeAnalytics(baseInput({ settings, accounts: [courant, livret, holiday, pee] }));
+    expect(result.liquidCents).toBe(BigInt(8500_00));
+    expect(result.runwayMonths).toBeCloseTo(8.5, 6);
+    expect(result.grossAssets).toBe(BigInt(11900_00));
   });
 
   it("takes a flagged loan out of the same liquid total", () => {

@@ -56,6 +56,15 @@ export interface TaxDueAccount {
   taxRatePct: number | null;
 }
 
+/**
+ * A due date as the day it names, at noon UTC (v2.25): the instant itself is
+ * the last second of that day in UTC, which a local-time formatter east of
+ * Greenwich would print as the next day.
+ */
+export function dueDayIso(dueDate: Date): string {
+  return `${dueDate.toISOString().slice(0, 10)}T12:00:00.000Z`;
+}
+
 export interface TaxYear {
   year: number;
   /** Net realised gain of the year on taxable accounts, before any carried loss. */
@@ -85,10 +94,10 @@ export interface TaxDueResult {
 
 const ZERO = BigInt(0);
 
-/** The tax of a year is debited from September N+1 in France; elsewhere the
+/** The tax of a year is debited by 15 September N+1 in France; elsewhere the
  *  date is unknown and the debt is dropped once year N+1 is over. */
 function settleBy(year: number, france: boolean): Date {
-  return france ? new Date(Date.UTC(year + 1, 8, 30, 23, 59, 59)) : new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
+  return france ? new Date(Date.UTC(year + 1, 8, 15, 23, 59, 59)) : new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
 }
 
 /** One pool of gains and losses that net against each other at one rate. */

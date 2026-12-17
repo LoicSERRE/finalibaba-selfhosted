@@ -5,7 +5,8 @@
  * free of.
  */
 import type { AnalyticsResult } from "@/lib/domain/analytics-types";
-import type { PortfolioReturns, SimulatedIndex } from "@/lib/domain/investment-returns";
+import type { OpeningBasis, PortfolioReturns, SimulatedIndex } from "@/lib/domain/investment-returns";
+import { dueDayIso } from "@/lib/domain/tax-due";
 
 // ── Serialized types (no BigInt) ──────────────────────────────────────────────
 
@@ -24,6 +25,20 @@ export type InvestPerfRowExport = {
   gainCents: number;
   taxCents: number;
   returnPct: number;
+  /** v2.25: gain locked in by this account's sales, all years and this calendar year. */
+  realizedGainCents?: number;
+  realizedGainThisYearCents?: number;
+};
+
+/** v2.25: a PEA's pay-ins against its ceiling (lib/domain/pea-deposits.ts). */
+export type PeaDepositsExport = {
+  name: string;
+  depositedCents: number;
+  remainingCents: number;
+  ceilingCents: number;
+  overCeiling: boolean;
+  /** ISO, the first pay-in tracked; null when there is none. */
+  since: string | null;
 };
 
 export type DividendRowExport = {
@@ -46,21 +61,13 @@ export type PerfRowExport = {
   deltaPct: number | null;
 };
 
-export type BenchmarkExport = {
-  investCAGR: number;
-  msciWorld: number | null;
-  sp500: number | null;
-  cac40: number | null;
-};
-
 /** investReturns, in plain numbers (lib/domain/investment-returns.ts). */
 export type SimulatedIndexExport = { cumulativePct: number; annualizedPct: number | null; valueCents: number };
 export type InvestReturnsExport = {
   twr: { since: string; days: number; cumulativePct: number; annualizedPct: number | null } | null;
-  xirr:
-    | { status: "ok"; pct: number }
-    | { status: "incomplete"; flowsCents: number; investedCents: number }
-    | { status: "none" };
+  xirr: { status: "ok"; pct: number; days: number } | { status: "none" };
+  /** v2.25: the money invested, the window's opening value plus the external flows since. */
+  opening?: { since: string; openingValueCents: number; netFlowsCents: number; investedCents: number } | null;
   endValueCents: number;
   benchmarks: { msciWorld: SimulatedIndexExport | null; sp500: SimulatedIndexExport | null; cac40: SimulatedIndexExport | null } | null;
 };
@@ -96,6 +103,10 @@ export type AnalyticsExportData = {
   totalLatentTax: number;
   /** v2.24: tax owed on realised gains, not settled yet, already out of netWorth. */
   unsettledTaxDue: number;
+  /** v2.25: ISO, when the earliest of that tax falls due. */
+  taxDueBy?: string | null;
+  /** v2.25: every PEA's pay-ins against the ceiling. */
+  peaDeposits?: PeaDepositsExport[];
   investedPct: number;
   hasTaxData: boolean;
   savingsRate: number | null;
@@ -143,7 +154,6 @@ export type AnalyticsExportData = {
   realYtdInterestNetCents: number;
   realYtdPassiveNetCents: number;
   // Benchmark comparison (null when investCAGR itself is null)
-  benchmark: BenchmarkExport | null;
   /** TWR, XIRR and the indices run with the same flows (v2.24). */
   investReturns: InvestReturnsExport;
   // Allocation radar
@@ -167,7 +177,8 @@ export type AnalyticsExportData = {
 export function buildAnalyticsExport(
   result: AnalyticsResult,
   allocationLabels: Record<string, string>,
-  typeLabels: Record<string, string>
+  typeLabels: Record<string, string>,
+  peaDeposits?: readonly PeaDepositsExport[],
 ): AnalyticsExportData {
   return {
     netWorth: Number(result.netWorth),
@@ -177,6 +188,8 @@ export function buildAnalyticsExport(
     totalLiabilities: Number(result.totalLiabilities),
     totalLatentTax: Number(result.totalLatentTax),
     unsettledTaxDue: Number(result.unsettledTaxDue),
+    taxDueBy: earliestDue(result),
+    peaDeposits: peaDeposits ? [...peaDeposits] : [],
     investedPct: result.investedPct,
     hasTaxData: result.hasTaxData,
     savingsRate: result.savingsRate ?? null,
@@ -212,6 +225,8 @@ export function buildAnalyticsExport(
       gainCents: Number(r.gain),
       taxCents: Number(r.tax),
       returnPct: r.returnPct,
+      realizedGainCents: Number(r.realizedGain),
+      realizedGainThisYearCents: Number(r.realizedGainThisYear),
     })),
     investTotalValueCents: Number(result.investTotalValue),
     investTotalCostBasisCents: Number(result.investTotalCostBasis),
@@ -252,15 +267,6 @@ export function buildAnalyticsExport(
     realYtdDividendsNetCents: Number(result.realYtdDividendsNetCents),
     realYtdInterestNetCents: Number(result.realYtdInterestNetCents),
     realYtdPassiveNetCents: Number(result.realYtdPassiveNetCents),
-    benchmark:
-      result.investCAGR !== null && result.benchmarkCAGRs !== null
-        ? {
-            investCAGR: result.investCAGR,
-            msciWorld: result.benchmarkCAGRs.msciWorld,
-            sp500: result.benchmarkCAGRs.sp500,
-            cac40: result.benchmarkCAGRs.cac40,
-          }
-        : null,
     investReturns: exportReturns(result.investReturns),
     garantisCents: Number(result.garantis),
     risquesCents: Number(result.risques),
@@ -292,11 +298,28 @@ function exportIndex(index: SimulatedIndex | null): SimulatedIndexExport | null 
   return index && { cumulativePct: index.cumulativePct, annualizedPct: index.annualizedPct, valueCents: Number(index.valueCents) };
 }
 
+function exportOpening(o: OpeningBasis | null): InvestReturnsExport["opening"] {
+  return o && {
+    since: o.since.toISOString(),
+    openingValueCents: Number(o.openingValueCents),
+    netFlowsCents: Number(o.netFlowsCents),
+    investedCents: Number(o.investedCents),
+  };
+}
+
+/** The earliest unsettled due date with tax on it, as its day at noon UTC. */
+function earliestDue(result: AnalyticsResult): string | null {
+  const due = result.taxYears
+    .filter((y) => !y.settled && y.taxCents > BigInt(0) && y.dueDate !== null)
+    .map((y) => y.dueDate!.getTime());
+  return due.length === 0 ? null : dueDayIso(new Date(Math.min(...due)));
+}
+
 function exportReturns(r: PortfolioReturns): InvestReturnsExport {
-  const x = r.xirr;
   return {
     twr: r.twr && { since: r.twr.since.toISOString(), days: r.twr.days, cumulativePct: r.twr.cumulativePct, annualizedPct: r.twr.annualizedPct },
-    xirr: x.status === "incomplete" ? { status: x.status, flowsCents: Number(x.flowsCents), investedCents: Number(x.investedCents) } : x,
+    xirr: r.xirr,
+    opening: exportOpening(r.opening),
     endValueCents: Number(r.endValueCents),
     benchmarks: r.benchmarks && {
       msciWorld: exportIndex(r.benchmarks.msciWorld),

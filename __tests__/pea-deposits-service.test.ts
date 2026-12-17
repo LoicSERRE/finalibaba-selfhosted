@@ -32,7 +32,7 @@ const { db, accounts, transactions } = vi.hoisted(() => {
 });
 vi.mock("@/lib/db/prisma", () => ({ prisma: db }));
 
-import { loadPeaDeposits } from "@/lib/services/pea-deposits";
+import { loadPeaDeposits, loadPeaDepositsExport } from "@/lib/services/pea-deposits";
 
 const account = (id: string, userId: string, type: string, investmentSubtype: string | null = null): Row =>
   ({ id, userId, type, investmentSubtype, institutionId: "inst-broker" });
@@ -64,5 +64,27 @@ describe("loadPeaDeposits", () => {
 
   it("is null for an account that is not a PEA", async () => {
     expect(await loadPeaDeposits("a-cash")).toBeNull();
+  });
+});
+
+// v2.25: the analytics export lists every PEA's pay-ins against the ceiling.
+describe("loadPeaDepositsExport", () => {
+  const candidate = (id: string, type: string, investmentSubtype: string | null) => ({ id, name: id, type, investmentSubtype });
+
+  it("lists the PEAs only, with their pay-ins and the ceiling", async () => {
+    const rows = await loadPeaDepositsExport([candidate("a-pea", "INVESTMENT", "PEA"), candidate("a-cash", "CHECKING", null)]);
+    expect(rows).toEqual([{
+      name: "a-pea", depositedCents: 1_000_00, remainingCents: 149_000_00, ceilingCents: 150_000_00,
+      overCeiling: false, since: "2026-12-17T12:00:00.000Z",
+    }]);
+  });
+
+  it("lists none outside a euro base: the ceiling is in euros", async () => {
+    vi.stubEnv("BASE_CURRENCY", "USD");
+    try {
+      expect(await loadPeaDepositsExport([candidate("a-pea", "INVESTMENT", "PEA")])).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { InfoTooltip } from "@/components/ui/info-tooltip";
-import { formatCurrency } from "@/lib/utils/format";
-import type { PortfolioReturns } from "@/lib/domain/investment-returns";
+import { formatCurrency, formatSignedCurrency } from "@/lib/utils/format";
+import type { OpeningBasis, PortfolioReturns } from "@/lib/domain/investment-returns";
 import type { getTranslations } from "next-intl/server";
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
@@ -15,22 +15,44 @@ export function returnsSince(returns: PortfolioReturns, intlLocale: string): str
     : null;
 }
 
-function XirrValue({ t, returns }: Readonly<{ t: T; returns: PortfolioReturns }>) {
+interface XirrValueProps {
+  t: T;
+  returns: PortfolioReturns;
+}
+
+function XirrValue({ t, returns }: Readonly<XirrValueProps>) {
   const x = returns.xirr;
-  if (x.status === "ok") {
-    return <span className={`font-semibold tabular-nums ${tone(x.pct)}`}>{signed(x.pct)} {t("performance.perYear")}</span>;
-  }
-  if (x.status === "incomplete") {
-    return (
-      <span>
-        {t("returns.xirrIncomplete")}{" "}
-        <span className="amount">{formatCurrency(x.flowsCents, 0)}</span>
-        {" / "}
-        <span className="amount">{formatCurrency(x.investedCents, 0)}</span>
+  if (x.status === "none") return <span>{t("returns.xirrNone")}</span>;
+  // Under a year the rate is an extrapolation: say over how many days.
+  const shortWindow = 365 > x.days ? ` (${t("returns.xirrShort", { days: x.days })})` : null;
+  return (
+    <span>
+      <span className={`font-semibold tabular-nums ${tone(x.pct)}`}>{signed(x.pct)} {t("performance.perYear")}</span>
+      {shortWindow}
+    </span>
+  );
+}
+
+interface InvestedLineProps {
+  t: T;
+  intlLocale: string;
+  opening: OpeningBasis;
+}
+
+/** The money invested: the opening value plus the external flows since (v2.25). */
+function InvestedLine({ t, intlLocale, opening }: Readonly<InvestedLineProps>) {
+  const date = opening.since.toLocaleDateString(intlLocale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return (
+    <p>
+      {t("returns.invested", { date })}{" "}
+      <span className="font-semibold tabular-nums text-[var(--foreground)] amount">{formatCurrency(opening.investedCents, 0)}</span>
+      <span className="block">
+        {t("returns.investedOpening")} <span className="tabular-nums amount">{formatCurrency(opening.openingValueCents, 0)}</span>
+        {" · "}
+        {t("returns.investedFlows")} <span className="tabular-nums amount">{formatSignedCurrency(opening.netFlowsCents, 0)}</span>
       </span>
-    );
-  }
-  return <span>{t("returns.xirrNone")}</span>;
+    </p>
+  );
 }
 
 /** TWR and XIRR of the whole investment portfolio, under the performance summary. */
@@ -47,6 +69,7 @@ export function PortfolioReturnsLine({
         {t("returns.title")}
         <InfoTooltip>{t("returns.tooltip")}</InfoTooltip>
       </p>
+      {returns.opening ? <InvestedLine t={t} intlLocale={intlLocale} opening={returns.opening} /> : null}
       {twr && (
         <p>
           {t("returns.twr", { date: returnsSince(returns, intlLocale) ?? "" })}{" "}

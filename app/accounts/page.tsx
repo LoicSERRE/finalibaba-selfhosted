@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db/prisma";
 import { getViewContext } from "@/lib/auth-context";
 import { loadDataAsOf } from "@/lib/services/data-as-of";
+import { loadTaxDueExport } from "@/lib/services/tax-due";
 import { formatCurrency, localeToIntl } from "@/lib/utils/format";
 import Link from "next/link";
 import { AddAccountDialog } from "@/components/accounts/add-account-dialog";
@@ -110,6 +111,7 @@ export default async function AccountsPage({
     ]);
 
   const now = new Date();
+  const taxDue = await loadTaxDueExport({ ownerId, companyId }, investAccounts, now);
   const fiatRows = fiatAccounts.map(computeFiatRow);
   const investRows = investAccounts.map(computeInvestRow);
   const realEstateRows = realEstateAccounts.map(computeRealEstateRow);
@@ -140,6 +142,7 @@ export default async function AccountsPage({
             automobileAccounts={automobileRows.map(toAutomobileExport)}
             loanAccounts={loanRows.map((r) => toLoanExport(r, intlLocale)).filter((r) => r !== null)}
             dataAsOf={dataAsOf}
+            taxDue={taxDue}
           />
           {/* immobilier/automobiles/credits have their own dedicated add
               dialog further down (with type-specific fields this generic
