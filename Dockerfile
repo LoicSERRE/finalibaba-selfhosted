@@ -5,7 +5,7 @@
 # remotely current Docker install, but this removes the ambiguity for free.
 
 # ── deps ───────────────────────────────────────────────────────────────────────
-FROM node:26-alpine AS deps
+FROM node:26-alpine3.24 AS deps
 RUN apk add --no-cache libc6-compat
 # Node 26 dropped bundling corepack by default (Node 22 shipped it out of the
 # box) - install it explicitly via npm first. corepack's own version doesn't
@@ -36,7 +36,7 @@ RUN --mount=type=cache,id=pnpm-store-deps,target=/root/.local/share/pnpm \
     pnpm install --frozen-lockfile --ignore-scripts
 
 # ── builder ────────────────────────────────────────────────────────────────────
-FROM node:26-alpine AS builder
+FROM node:26-alpine3.24 AS builder
 RUN apk add --no-cache libc6-compat
 RUN npm install -g corepack@latest && corepack enable
 WORKDIR /app
@@ -75,12 +75,18 @@ RUN --mount=type=secret,id=next_server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRY
     pnpm run build
 
 # ── runner ─────────────────────────────────────────────────────────────────────
-FROM node:26-alpine AS runner
+FROM node:26-alpine3.24 AS runner
 # postgresql16-client: matches the postgres:16-alpine server exactly - used by
 # app/api/backup/route.ts (pg_dump/psql) for in-app backup & restore
 #
-# `apk upgrade` runs first, before installing anything else - `node:26-alpine`
-# is a floating tag, so its baked-in Alpine package snapshot is only as fresh
+# The Alpine release is pinned (all three stages) because Alpine 3.25 ships no
+# postgresql16-client: the floating node:26-alpine moved to it and broke the
+# v2.24.0 image build. A newer client is not a drop-in: pg_dump 17+ writes
+# `SET transaction_timeout`, which a 16 server rejects on restore. Move this
+# pin together with the postgres image in the compose files, not on its own.
+#
+# `apk upgrade` runs first, before installing anything else - `node:26-alpine3.24`
+# is still a floating tag (node and Alpine patch releases), so its baked-in Alpine package snapshot is only as fresh
 # as whenever that tag was last rebuilt upstream, which can lag behind
 # Alpine's own live repo by days/weeks. Real incident: the trivy-scan gate on
 # the v1.16.0 tag failed on CVE-2026-14456 (libssl3 3.5.7-r0, a HIGH
