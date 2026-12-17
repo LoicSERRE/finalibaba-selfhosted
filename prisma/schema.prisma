@@ -16,6 +16,9 @@ enum AccountType {
   CRYPTO
   AUTOMOBILE
   LOAN
+  // Company savings plans (PEE, PERCO, PERECO): invested, not cash, and
+  // locked for years - neither "current" nor "guaranteed" (v2.24).
+  EMPLOYEE_SAVINGS
 }
 
 enum HoldingCurrency {
@@ -96,6 +99,7 @@ model User {
 
   institutions       Institution[]
   accounts           Account[]
+  taxYearSettlements TaxYearSettlement[]
   categories         Category[]
   goals              Goal[]
   alertRules         AlertRule[]
@@ -311,6 +315,11 @@ model Account {
   // explicitly; this was the one left on Prisma's silent default instead.
   institution           Institution?           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   manualValueCents      BigInt?
+  // When manualValueCents was last typed in, and the yearly loss of value to
+  // apply from then on (0-1, AUTOMOBILE only, null = none): a car is worth
+  // less every year without anyone editing it (lib/domain/depreciation.ts, v2.24).
+  manualValueDate       DateTime?
+  annualDepreciationPct Float?
   liabilityCents        BigInt?
   purchasePriceCents    BigInt? // AUTOMOBILE: original purchase price
   // REAL_ESTATE of a company under corporate tax (IS): its net book value
@@ -632,6 +641,11 @@ model AlertRule {
 // toward - matching lib/domain/analytics.ts's own assetRows exclusion of
 // LOAN accounts for the same reason, so the picker and the value-lookup
 // source stay in agreement by construction.
+enum GoalBasis {
+  NET_WORTH
+  FINANCIAL
+}
+
 model Goal {
   id          String    @id @default(cuid())
   name        String
@@ -639,6 +653,9 @@ model Goal {
   targetDate  DateTime?
   accountId   String?
   account     Account?  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // Only for a goal on the whole portfolio (accountId null): net worth after
+  // tax, or the financial part of it, without the cars (v2.24).
+  basis       GoalBasis @default(NET_WORTH)
   createdAt   DateTime  @default(now())
   // Direct owner for the same reason as AlertRule: a null accountId means
   // "track my whole net worth", which is inherently per-user.
@@ -773,11 +790,17 @@ model Transaction {
   // is nothing to backfill it from, which is why the pairing exclusion it
   // drives only applies going forward.
   sourceEventType      String?
+  // v2.24 - what this row is as an investment flow, when the user said so
+  // (scripts/reclassify-flows.ts). Null = inferred every time from the
+  // markers above (lib/domain/flows.ts): storing the inferred kind too would
+  // make two sources of truth that drift apart at the next sync.
+  flowKindOverride     FlowKind?
   createdAt            DateTime           @default(now())
   // Reverse side of IncomeEvent.transactionId - lets "Mark as income"
   // (see IncomeEvent below) tell whether this transaction already has one,
   // so the same real-world payment can't be double-recorded.
   incomeEvent          IncomeEvent?
+  sale                 Sale? // the disposal this credit paid for, when the sync matched one
   // Set by detectInternalTransferPairs (lib/domain/internal-transfers.ts)
   // when this transaction is matched with an opposite-signed transaction
   // of the same absolute amount on a different account within a few days -
@@ -972,6 +995,24 @@ model IncomeEvent {
   @@index([accountId, date])
 }
 
+enum IncomeTaxOption {
+  PFU
+  BAREME
+}
+
+// A tax year whose tax on realised gains the user has paid (v2.24). Until
+// then that tax is a debt in net worth after tax; a year past its due date
+// counts as settled anyway (lib/domain/tax-due.ts).
+model TaxYearSettlement {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  paidAt    DateTime @default(now())
+
+  @@unique([userId, year])
+}
+
 model Sale {
   id             String   @id @default(cuid())
   accountId      String
@@ -982,8 +1023,42 @@ model Sale {
   costBasisCents BigInt // cost basis of the sold portion (average-cost method)
   date           DateTime
   createdAt      DateTime @default(now())
+  // v2.24 - sales the sync saw happen. A synced position that shrinks or
+  // disappears is recorded here (source SYNC), first with proceeds estimated
+  // at the last known price, then matched to the broker's own sale credit
+  // (transactionId), which carries the real net proceeds. The instrument name
+  // is what that credit's label starts with; the ticker (an ISIN) is not in it.
+  name           String?
+  source         SaleSource   @default(MANUAL)
+  estimated      Boolean      @default(false)
+  transactionId  String?      @unique
+  transaction    Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  // v2.24, crypto only - the whole crypto portfolio just before this sale:
+  // its value and its summed cost basis, what the French global-portfolio
+  // method reads (lib/domain/crypto-global-method.ts). Only knowable at the
+  // moment of the sale, so captured then (sell dialog, sync); null for older
+  // sales, which fall back to their own cost basis.
+  portfolioValueBeforeCents BigInt?
+  portfolioCostBeforeCents  BigInt?
 
   @@index([accountId, date])
+}
+
+/// What a ledger row is to the investment portfolio (lib/domain/flows.ts).
+enum FlowKind {
+  EXTERNAL_DEPOSIT // money from outside the user's accounts into an investment account
+  EXTERNAL_WITHDRAWAL // money out of an investment account to outside the user's accounts
+  INTERNAL_TRANSFER // between two of the user's own accounts (a PEA pay-in from a broker's cash account included)
+  BUY
+  SELL
+  DIVIDEND
+  FEE
+  TAX
+}
+
+enum SaleSource {
+  MANUAL // typed in the sell dialog
+  SYNC // seen by the sync as a position that shrank or disappeared
 }
 
 // One row per user as of v2.0 (was a single "singleton" row). The legacy
@@ -1022,6 +1097,13 @@ model UserSettings {
   taxRatePea                  Float    @default(0.186)
   taxRateCto                  Float    @default(0.314)
   taxRateCrypto               Float    @default(0.314)
+  // v2.24 tax profile (France). Never applied on its own: it computes the
+  // three suggested rates above, which the user then copies onto accounts
+  // (lib/domain/tax-profile.ts). PFU = flat 12.8 % income tax; BAREME = the
+  // progressive scale (box 2OP), at marginalIncomeTaxRate.
+  incomeTaxOption             IncomeTaxOption @default(PFU)
+  marginalIncomeTaxRate       Float    @default(0.11)
+  socialLeviesRate            Float    @default(0.186)
   // VESTIGIAL as of v2.0 - TOTP moved to User (per-user 2FA). Kept, not
   // dropped, per this repo's non-destructive-migration convention; the v2
   // migration copies these values onto the owner's User row. No longer read
