@@ -3,6 +3,8 @@ import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { InvestPerfRow } from "@/lib/domain/analytics";
 import type { getTranslations } from "next-intl/server";
 import { ScrollRegion } from "@/components/ui/scroll-region";
+import { PortfolioReturnsLine } from "@/components/analytics/portfolio-returns-line";
+import type { PortfolioReturns } from "@/lib/domain/investment-returns";
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
@@ -11,13 +13,16 @@ export function InvestmentPerformanceSection({
   intlLocale,
   investPerfRows,
   investTotalCostBasis,
+  investTotalInvested,
   investTotalValue,
   investTotalGain,
+  investTotalRealizedGain,
   investTotalGainNet,
   investTotalTax,
   investReturnPct,
   investCAGR,
   investAllHaveDates,
+  investReturns,
   taxRatePea,
   taxRateCto,
 }: Readonly<{
@@ -25,17 +30,23 @@ export function InvestmentPerformanceSection({
   intlLocale: string;
   investPerfRows: InvestPerfRow[];
   investTotalCostBasis: bigint;
+  investTotalInvested: bigint;
   investTotalValue: bigint;
+  /** Latent gain only; the realised part is investTotalRealizedGain. */
   investTotalGain: bigint;
+  investTotalRealizedGain: bigint;
   investTotalGainNet: bigint;
   investTotalTax: bigint;
   investReturnPct: number;
   investCAGR: number | null;
   investAllHaveDates: boolean;
+  investReturns: PortfolioReturns;
   taxRatePea: number;
   taxRateCto: number;
 }>) {
-  if (investPerfRows.length === 0 || investTotalCostBasis <= BigInt(0)) return null;
+  // Everything sold still has a result worth showing: its realised gain.
+  if (investPerfRows.length === 0 || (investTotalCostBasis <= BigInt(0) && investTotalRealizedGain === BigInt(0))) return null;
+  const totalGain = investTotalGain + investTotalRealizedGain;
 
   return (
     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-6">
@@ -49,7 +60,7 @@ export function InvestmentPerformanceSection({
         <div>
           <p className="text-xs text-[var(--muted)] mb-1">{t("performance.invested")}</p>
           <p className="text-lg font-semibold tabular-nums text-[var(--foreground)] amount">
-            {formatCurrency(investTotalCostBasis, 0)}
+            {formatCurrency(investTotalInvested, 0)}
           </p>
         </div>
         <div>
@@ -60,9 +71,17 @@ export function InvestmentPerformanceSection({
         </div>
         <div>
           <p className="text-xs text-[var(--muted)] mb-1">{t("performance.grossGain")}</p>
-          <p className={`text-lg font-semibold tabular-nums ${investTotalGain >= BigInt(0) ? "text-[var(--positive)]" : "text-[var(--negative)]"} amount`}>
-            {investTotalGain >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalGain, 0)}
+          <p className={`text-lg font-semibold tabular-nums ${totalGain >= BigInt(0) ? "text-[var(--positive)]" : "text-[var(--negative)]"} amount`}>
+            {totalGain >= BigInt(0) ? "+" : ""}{formatCurrency(totalGain, 0)}
           </p>
+          {investTotalRealizedGain !== BigInt(0) && (
+            <p className="text-xs text-[var(--muted)] mt-0.5">
+              {t("performance.latentPart")}{" "}
+              <span className="amount">{investTotalGain >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalGain, 0)}</span>
+              {" · "}{t("performance.realizedPart")}{" "}
+              <span className="amount">{investTotalRealizedGain >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalRealizedGain, 0)}</span>
+            </p>
+          )}
           <p className="text-xs text-[var(--muted)] mt-0.5">
             {investReturnPct >= 0 ? "+" : ""}{investReturnPct.toFixed(1)}% {t("performance.onCost")}
             {investCAGR !== null && (
@@ -84,6 +103,8 @@ export function InvestmentPerformanceSection({
           )}
         </div>
       </div>
+
+      <PortfolioReturnsLine t={t} intlLocale={intlLocale} returns={investReturns} />
 
       {/* Détail par compte */}
       {investPerfRows.length > 1 && (

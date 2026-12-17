@@ -26,6 +26,8 @@ type Props = {
   realEstateAccounts: RealEstateAccountExport[];
   automobileAccounts: AutomobileAccountExport[];
   loanAccounts: LoanAccountExport[];
+  /** ISO, see lib/services/data-as-of.ts. */
+  dataAsOf: string | null;
 };
 
 export function ExportAccountsButton({
@@ -34,6 +36,7 @@ export function ExportAccountsButton({
   realEstateAccounts,
   automobileAccounts,
   loanAccounts,
+  dataAsOf,
 }: Readonly<Props>) {
   const t = useTranslations("exportAccounts");
   const ta = useTranslations("accountTypes");
@@ -110,6 +113,7 @@ export function ExportAccountsButton({
   function handleExport() {
     const exportStrings: ExportStrings = {
       title: t("mdTitle"),
+      dataAsOf: (when) => t("mdDataAsOf", { when }),
       cash: t("groupCash"),
       investments: t("groupInvestments"),
       realEstate: t("groupRealEstate"),
@@ -149,6 +153,7 @@ export function ExportAccountsButton({
         CHECKING: ta("CHECKING"),
         SAVINGS: ta("SAVINGS"),
         MEAL_VOUCHER: ta("MEAL_VOUCHER"),
+        EMPLOYEE_SAVINGS: ta("EMPLOYEE_SAVINGS"),
         INVESTMENT: ta("INVESTMENT"),
         CRYPTO: ta("CRYPTO"),
       },
@@ -162,7 +167,8 @@ export function ExportAccountsButton({
       automobileAccounts.filter((a) => selected.has(a.id)),
       loanAccounts.filter((a) => selected.has(a.id)),
       exportStrings,
-      intlLocale
+      intlLocale,
+      dataAsOf
     );
     downloadFile(md, t("mdFileName"));
     setOpen(false);

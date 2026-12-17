@@ -73,37 +73,3 @@ export function dividendEffectiveTaxRate(isin: string, subtype: string | null): 
   if (treaty15.includes(country)) return 0.15 + FR_SOCIAL_LEVIES_RATE;
   return FR_PFU_TOTAL_RATE; // default: flat tax, no known withholding treaty
 }
-
-/** Closest data point to `target`, or null if the series is empty. */
-export function priceAt(series: PricePoint[], target: Date): PricePoint | null {
-  if (series.length === 0) return null;
-  let closest = series[0];
-  let minDiffMs = Math.abs(series[0].date.getTime() - target.getTime());
-  for (const p of series) {
-    const diffMs = Math.abs(p.date.getTime() - target.getTime());
-    if (diffMs < minDiffMs) {
-      minDiffMs = diffMs;
-      closest = p;
-    }
-  }
-  return closest;
-}
-
-/**
- * Same CAGR(r) = (end/start)^(1/years) − 1 formula used for investCAGR.
- * Years is derived from the *actual* matched start point, not the requested
- * startDate - if the fetched series doesn't reach back that far (shouldn't
- * happen with range=max, but degrades safely if Yahoo returns less), this
- * keeps the exponent consistent with the prices actually being compared
- * instead of silently understating the CAGR.
- */
-export function computeIndexCAGR(series: PricePoint[], startDate: Date, now: Date): number | null {
-  const startPoint = priceAt(series, startDate);
-  const endPoint = priceAt(series, now);
-  if (startPoint === null || endPoint === null || startPoint.close <= 0) return null;
-
-  const years = (endPoint.date.getTime() - startPoint.date.getTime()) / (365.25 * 86_400_000);
-  if (years < 1 / 12) return null;
-
-  return (Math.pow(endPoint.close / startPoint.close, 1 / years) - 1) * 100;
-}

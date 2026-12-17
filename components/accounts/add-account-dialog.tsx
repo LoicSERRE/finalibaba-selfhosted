@@ -63,6 +63,7 @@ export function AddAccountDialog({
     { value: "INVESTMENT", label: t("typeInvestment") },
     { value: "CRYPTO", label: t("typeCrypto") },
     { value: "MEAL_VOUCHER", label: t("typeMealVoucher") },
+    { value: "EMPLOYEE_SAVINGS", label: t("typeEmployeeSavings") },
     { value: "REAL_ESTATE", label: t("typeRealEstate") },
     { value: "AUTOMOBILE", label: t("typeAutomobile") },
   ];

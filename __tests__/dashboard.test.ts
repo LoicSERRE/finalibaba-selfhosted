@@ -121,6 +121,16 @@ describe("computeDashboard", () => {
     expect(result.totalLatentTax).toBe(BigInt(300_00));
   });
 
+  it("deducts the unsettled tax on realised gains from net worth, as a liability", () => {
+    const input = baseInput({ accounts: [account({ id: "c", history: [{ balanceCents: BigInt(5_000_00) }] })] });
+    const without = computeDashboard(input);
+    const owed = computeDashboard({ ...input, unsettledTaxDueCents: BigInt(628_00) });
+    expect(owed.unsettledTaxDue).toBe(BigInt(628_00));
+    expect(owed.netWorth).toBe(without.netWorth - BigInt(628_00));
+    expect(owed.totalPassif).toBe(without.totalPassif + BigInt(628_00));
+    expect(owed.grossAssets).toBe(without.grossAssets);
+  });
+
   it("groups accounts by institution and sums their value, sorted by total descending", () => {
     const result = computeDashboard(
       baseInput({
@@ -366,5 +376,23 @@ describe("computeDashboard - a loan the bank reports", () => {
     );
     expect(manual.totalLiabilities).toBeLessThan(BigInt(10_000_00)); // schedule
     expect(synced.totalLiabilities).toBe(BigInt(4_321_00)); // the bank's figure
+  });
+});
+
+describe("computeDashboard - v2.24 company savings plans and car depreciation", () => {
+  it("puts a company savings plan in its own allocation bucket, not in cash", () => {
+    const pee = account({ id: "pee", type: "EMPLOYEE_SAVINGS", history: [{ balanceCents: BigInt(4000_00) }] });
+    const result = computeDashboard(baseInput({ accounts: [pee] }));
+    expect(result.allocationRaw.employeeSavings).toBe(4000_00);
+    expect(result.allocationRaw.cash).toBe(0);
+    expect(result.netWorth).toBe(BigInt(4000_00));
+  });
+
+  it("values a car net of its yearly depreciation", () => {
+    const car = account({
+      id: "car", type: "AUTOMOBILE", manualValueCents: BigInt(20000_00),
+      annualDepreciationPct: 0.15, manualValueDate: new Date(NOW.getTime() - 365.25 * 86_400_000),
+    });
+    expect(computeDashboard(baseInput({ accounts: [car] })).netWorth).toBe(BigInt(17000_00));
   });
 });

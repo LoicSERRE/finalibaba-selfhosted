@@ -12,6 +12,7 @@
  * running totals at once, and prising those apart would mean threading shared
  * state between functions, which trades one kind of complexity for a worse one.
  */
+import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import { computeGoalProgress } from "@/lib/domain/goals";
 import { isTrCashAccount } from "@/lib/domain/sync-ids";
 import { FR_PFU_TOTAL_RATE } from "@/lib/domain/tax-locale";
@@ -21,12 +22,10 @@ import {
   quinzaineBoundaries,
 } from "@/lib/domain/savings-projection";
 import {
-  computeIndexCAGR,
   dividendEffectiveTaxRate,
   holdingMarketValue,
   DIVIDEND_YIELDS,
   ISIN_TO_YF_SYMBOL,
-  type PricePoint,
   type YFDividendInfo,
 } from "@/lib/domain/analytics-market";
 import type {
@@ -34,7 +33,6 @@ import type {
   AnalyticsBalance,
   AnalyticsGoal,
   AssetRow,
-  BenchmarkCAGRs,
   DebtAccountRow,
   DividendCalendarRow,
   GoalRow,
@@ -128,11 +126,13 @@ export function computeGoalRows(
   assetRows: AssetRow[],
   accounts: AnalyticsAccount[],
   netWorth: bigint,
+  financialNetWorth: bigint = netWorth,
 ): GoalRow[] {
   const assetValueById = new Map(assetRows.map((r) => [r.id, r.value]));
   const accountNameById = new Map(accounts.map((a) => [a.id, a.name]));
   const goalRows: GoalRow[] = goals.map((g) => {
-    const currentCents = g.accountId !== null ? (assetValueById.get(g.accountId) ?? BigInt(0)) : netWorth;
+    const whole = g.basis === "FINANCIAL" ? financialNetWorth : netWorth;
+    const currentCents = g.accountId !== null ? (assetValueById.get(g.accountId) ?? BigInt(0)) : whole;
     const { pct, remaining } = computeGoalProgress(currentCents, g.targetCents);
     return {
       id: g.id,
@@ -141,6 +141,7 @@ export function computeGoalRows(
       targetDate: g.targetDate,
       accountId: g.accountId,
       accountName: g.accountId !== null ? (accountNameById.get(g.accountId) ?? null) : null,
+      basis: g.accountId === null && g.basis === "FINANCIAL" ? "FINANCIAL" : "NET_WORTH",
       currentCents,
       pct,
       remaining,
@@ -150,11 +151,11 @@ export function computeGoalRows(
 }
 
 /** Asset-backed liabilities only - a LOAN account has its own tab. */
-export function computeDebtAccounts(accounts: AnalyticsAccount[]): DebtAccountRow[] {
+export function computeDebtAccounts(accounts: AnalyticsAccount[], now: Date): DebtAccountRow[] {
   return accounts
     .filter((a) => a.type !== "LOAN" && (a.liabilityCents ?? BigInt(0)) > BigInt(0))
     .map((a) => {
-      const value = a.manualValueCents ?? BigInt(0);
+      const value = depreciatedValueCents(a, now);
       const liability = a.liabilityCents ?? BigInt(0);
       return {
         id: a.id,
@@ -167,24 +168,6 @@ export function computeDebtAccounts(accounts: AnalyticsAccount[]): DebtAccountRo
         ltv: value > BigInt(0) ? Math.round((Number(liability) / Number(value)) * 100) : 0,
       };
     });
-}
-
-/** The same lookback window investCAGR used, applied to three reference indices.
- *  A point-in-time comparison, not a curve: investment balance snapshots are
- *  event-driven, so there is no reliable daily series to chart against. */
-export function computeBenchmarkCAGRs(
-  history: { msciWorld: PricePoint[]; sp500: PricePoint[]; cac40: PricePoint[] },
-  investCAGRWeightedYears: number | null,
-  nowMs: number,
-): BenchmarkCAGRs | null {
-  if (investCAGRWeightedYears === null) return null;
-  const start = new Date(nowMs - investCAGRWeightedYears * 365.25 * 86_400_000);
-  const end = new Date(nowMs);
-  return {
-    msciWorld: computeIndexCAGR(history.msciWorld, start, end),
-    sp500: computeIndexCAGR(history.sp500, start, end),
-    cac40: computeIndexCAGR(history.cac40, start, end),
-  };
 }
 
 /**

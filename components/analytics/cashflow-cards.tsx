@@ -22,7 +22,7 @@ export function CashflowCards({
   runwayMonths,
   ownFundsRunwayMonths,
   borrowedFundsHeldCents,
-  savingsCents,
+  liquidCents,
   monthlyExpensesCents,
 }: Readonly<{
   t: T;
@@ -37,7 +37,7 @@ export function CashflowCards({
   /** null unless a loan's money is flagged as still on the user's accounts. */
   ownFundsRunwayMonths: number | null;
   borrowedFundsHeldCents: bigint;
-  savingsCents: bigint;
+  liquidCents: bigint;
   monthlyExpensesCents: bigint;
 }>) {
   return (
@@ -123,7 +123,7 @@ export function CashflowCards({
               {t("runway.months", { count: Math.floor(runwayMonths) })}
             </p>
             <p className="text-xs text-[var(--muted)] mt-1 amount">
-              {t("runway.detail", { savings: formatCurrency(savingsCents, 0), expenses: formatCurrency(monthlyExpensesCents, 0) })}
+              {t("runway.detail", { savings: formatCurrency(liquidCents, 0), expenses: formatCurrency(monthlyExpensesCents, 0) })}
             </p>
             {ownFundsRunwayMonths !== null && (
               <p className="text-xs text-[var(--foreground)] mt-1.5">

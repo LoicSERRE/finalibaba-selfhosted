@@ -6,6 +6,7 @@ import { getGoals } from "@/lib/actions/goals";
 import { SaveSettingsButton } from "@/components/settings/save-settings-button";
 import { GoalsSection } from "@/components/settings/goals-section";
 import { TaxSettingsSection } from "@/components/settings/tax-settings-section";
+import { TaxProfileSection } from "@/components/settings/tax-profile-section";
 import type { SettingsTabProps } from "./context";
 import { baseSymbol } from "@/lib/utils/base-currency";
 
@@ -114,6 +115,8 @@ export async function ProfileTab({ viewer }: SettingsTabProps) {
       <GoalsSection goals={goals} accounts={goalEligibleAccounts} />
 
       <TaxSettingsSection settings={userSettings} />
+
+      <TaxProfileSection settings={userSettings} />
     </>
   );
 }

@@ -49,6 +49,7 @@ export default async function DashboardPage() {
     totalPassif,
     totalLiabilities,
     totalLatentTax,
+    unsettledTaxDue,
     allocationRaw,
     institutions,
     history,
@@ -73,6 +74,7 @@ export default async function DashboardPage() {
   const allocationSlices: AllocationSlice[] = [
     { name: t("allocation.cash"), value: allocationRaw.cash, color: ALLOCATION_CATEGORY_COLORS.cash },
     { name: t("allocation.savings"), value: allocationRaw.savings, color: ALLOCATION_CATEGORY_COLORS.savings },
+    { name: t("allocation.employeeSavings"), value: allocationRaw.employeeSavings, color: ALLOCATION_CATEGORY_COLORS.employeeSavings },
     { name: t("allocation.investments"), value: allocationRaw.investments, color: ALLOCATION_CATEGORY_COLORS.investments },
     { name: t("allocation.crypto"), value: allocationRaw.crypto, color: ALLOCATION_CATEGORY_COLORS.crypto },
     { name: t("allocation.realEstate"), value: allocationRaw.realEstate, color: ALLOCATION_CATEGORY_COLORS.realEstate },
@@ -107,6 +109,7 @@ export default async function DashboardPage() {
         totalPassif={totalPassif}
         totalLiabilities={totalLiabilities}
         totalLatentTax={totalLatentTax}
+        unsettledTaxDue={unsettledTaxDue}
         delta30={delta30}
         hasData={hasData}
         history={history}

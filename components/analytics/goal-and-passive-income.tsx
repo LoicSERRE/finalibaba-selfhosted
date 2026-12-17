@@ -49,7 +49,10 @@ function GoalProgressBar({ goal, t }: Readonly<{ goal: GoalRow; t: T }>) {
         />
       </div>
       <div className="flex justify-between text-xs text-[var(--muted)] mt-1.5 amount">
-        <span>{formatCurrency(goal.currentCents, 0)}</span>
+        <span>
+          {formatCurrency(goal.currentCents, 0)}
+          {goal.basis === "FINANCIAL" && <span className="ml-1">({t("goal.financialBasis")})</span>}
+        </span>
         <span>{formatCurrency(goal.targetCents, 0)}</span>
       </div>
     </div>

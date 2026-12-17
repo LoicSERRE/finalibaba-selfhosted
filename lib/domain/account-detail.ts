@@ -1,3 +1,4 @@
+import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import Decimal from "decimal.js";
 import { getAccountTaxRate } from "@/lib/domain/tax";
 import { calcLoanStats, hasLoanParams, isBankReportedLoan, type LoanStats } from "@/lib/domain/loan";
@@ -9,6 +10,8 @@ export const TYPE_TO_TAB: Record<string, string> = {
   CHECKING: "liquidites",
   SAVINGS: "liquidites",
   MEAL_VOUCHER: "liquidites",
+  // Shown with the balance accounts (it has no positions to list), under its own type label.
+  EMPLOYEE_SAVINGS: "liquidites",
   INVESTMENT: "investissements",
   CRYPTO: "investissements",
   REAL_ESTATE: "immobilier",
@@ -84,6 +87,9 @@ export interface AccountDetailAccount {
   taxTreatment: TaxTreatment;
   taxRatePct: number | null;
   manualValueCents: bigint | null;
+  /** Optional, a car's yearly depreciation (v2.24, lib/domain/depreciation.ts). */
+  annualDepreciationPct?: number | null;
+  manualValueDate?: Date | null;
   liabilityCents: bigint | null;
   purchasePriceCents: bigint | null;
   insuranceMonthlyCents: bigint | null;
@@ -240,7 +246,7 @@ function accountLoanStats(account: AccountDetailAccount, now: Date): LoanStats |
 export function computeAccountDetail(input: AccountDetailInput): AccountDetailResult { // NOSONAR
   const { account, intlLocale, now } = input;
 
-  const isFiat = ["CHECKING", "SAVINGS", "MEAL_VOUCHER"].includes(account.type);
+  const isFiat = ["CHECKING", "SAVINGS", "MEAL_VOUCHER", "EMPLOYEE_SAVINGS"].includes(account.type);
   const isInvestment = ["INVESTMENT", "CRYPTO"].includes(account.type);
   const isRealEstate = account.type === "REAL_ESTATE";
   const isAutomobile = account.type === "AUTOMOBILE";
@@ -261,7 +267,7 @@ export function computeAccountDetail(input: AccountDetailInput): AccountDetailRe
   // Current value
   let currentValue = BigInt(0);
   if (isRealEstate || isAutomobile) {
-    currentValue = account.manualValueCents ?? BigInt(0);
+    currentValue = depreciatedValueCents(account, now);
   } else if (isLoan) {
     currentValue = loanStats?.currentCapitalCents ?? (account.liabilityCents ?? BigInt(0));
   } else if (isInvestment) {
@@ -304,8 +310,8 @@ export function computeAccountDetail(input: AccountDetailInput): AccountDetailRe
         : null,
   }));
 
-  // Real estate / automobile fields
-  const value = account.manualValueCents ?? BigInt(0);
+  // Real estate / automobile fields (a car net of its yearly depreciation)
+  const value = depreciatedValueCents(account, now);
   const liability = account.liabilityCents ?? BigInt(0);
   const equity = value - liability;
   const ltv = value > BigInt(0) ? Math.round((Number(liability) / Number(value)) * 100) : 0;

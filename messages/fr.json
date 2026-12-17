@@ -101,7 +101,8 @@
     "CRYPTO": "Crypto",
     "AUTOMOBILE": "Automobile",
     "REAL_ESTATE": "Immobilier",
-    "LOAN": "Crédit"
+    "LOAN": "Crédit",
+    "EMPLOYEE_SAVINGS": "Épargne salariale"
   },
   "allocation": {
     "cash": "Liquidités",
@@ -110,17 +111,19 @@
     "crypto": "Crypto",
     "realEstate": "Immobilier",
     "auto": "Automobile",
-    "companies": "Sociétés"
+    "companies": "Sociétés",
+    "employeeSavings": "Épargne salariale"
   },
   "dashboard": {
     "title": "Tableau de bord",
     "subtitle": "Vue d'ensemble de votre patrimoine",
-    "netWorth": "Patrimoine Net",
+    "netWorth": "Patrimoine net après impôts",
     "last30d": "sur 30 jours",
     "gross": "Brut",
     "liabilities": "Passif",
     "debts": "Dettes",
     "latentTax": "Fiscalité latente",
+    "taxDue": "Impôt dû sur plus-values",
     "netWorthChart": "Évolution du patrimoine",
     "allocationChart": "Répartition des actifs",
     "allocationHistoryChart": "Répartition dans le temps",
@@ -375,7 +378,14 @@
       "errorNotManual": "Seule une saisie manuelle peut être supprimée ici.",
       "errorRateUnavailable": "Impossible d'obtenir le taux de change pour cette date. Réessaie dans quelques minutes."
     },
-    "inBaseCurrency": "≈ {amount}"
+    "inBaseCurrency": "≈ {amount}",
+    "peaCeiling": {
+      "title": "Versements PEA (plafond)",
+      "aria": "{pct} % du plafond de versements",
+      "remaining": "Reste {amount} de versements possibles",
+      "over": "Plafond de versements dépassé",
+      "since": "versements suivis depuis le {date}"
+    }
   },
   "budgets": {
     "title": "Budgets",
@@ -692,21 +702,33 @@
     "mdSummary": "Résumé",
     "mdIndicator": "Indicateur",
     "mdValue": "Valeur",
-    "mdFileName": "rapport-fiscal-{year}"
+    "mdFileName": "rapport-fiscal-{year}",
+    "estimated": "estimé",
+    "mdTaxDueDate": "Date limite de paiement",
+    "lossUsed": "Moins-values antérieures imputées :",
+    "cryptoExempt": "Cessions crypto de l'année sous 305 € : exonérées",
+    "taxDueBy": "Impôt à payer en {date}, déduit du patrimoine net après impôts jusque-là.",
+    "unratedGain": "Un compte imposable n'a pas de taux : l'impôt est sous-estimé.",
+    "paid": "Payé",
+    "markPaid": "Marquer comme payé",
+    "paidPastDue": "Échéance passée : considéré comme payé",
+    "cryptoApproximate": "Crypto : au moins une vente sans les chiffres du portefeuille global (enregistrée avant la v2.24), comptée à son propre prix de revient : impôt approximatif"
   },
   "analytics": {
     "title": "Analytique",
     "subtitle": "Analyse détaillée de votre patrimoine",
     "kpis": {
-      "netWorth": "Patrimoine Net",
+      "netWorth": "Patrimoine net après impôts",
       "thisMonth": "ce mois",
       "beforeTax": "avant impôts",
       "grossWorth": "Patrimoine Brut",
       "totalLiabilities": "Passif total",
       "debts": "Dettes :",
       "latentTax": "Impôts latents :",
+      "taxDue": "Impôt dû sur plus-values :",
       "investedRate": "Taux investi",
-      "ofGross": "du patrimoine brut"
+      "ofGross": "du patrimoine brut",
+      "financial": "hors véhicules (patrimoine financier)"
     },
     "savingsRate": {
       "title": "Taux d'épargne",
@@ -722,7 +744,7 @@
       "title": "Runway · Mois de survie",
       "configureExpenses": "Configurez vos dépenses →",
       "months": "{count} mois",
-      "detail": "{savings} épargne / {expenses} / mois",
+      "detail": "{savings} de liquidités (comptes courants et épargne) / {expenses} / mois",
       "safe": "Sécurité solide",
       "ok": "Tampon acceptable",
       "warning": "Attention : renforcer l'épargne de précaution",
@@ -732,7 +754,8 @@
     "goal": {
       "title": "{name} · cap des {amount}",
       "remaining": "encore {amount}",
-      "aria": "Objectif : {pct}%"
+      "aria": "Objectif : {pct}%",
+      "financialBasis": "patrimoine financier"
     },
     "passive": {
       "title": "Revenus perçus (cette année)",
@@ -769,6 +792,8 @@
       "invested": "Investi",
       "currentValue": "Valeur actuelle",
       "grossGain": "Plus-value brute",
+      "latentPart": "dont latente",
+      "realizedPart": "réalisée",
       "netGain": "Plus-value nette",
       "latentTax": "impôts latents",
       "perYear": "/ an",
@@ -790,7 +815,9 @@
       "sp500": "S&P 500",
       "cac40": "CAC 40",
       "pts": "pts",
-      "footnote": "Comparaison ponctuelle sur la même durée que le CAGR de votre portefeuille, pas une courbe historique. MSCI World approximé via l'ETF URTH (frais de gestion ~0,24 %), faute de ticker Yahoo Finance direct pour l'indice."
+      "footnote": "Chaque indice reçoit exactement vos versements et retraits, aux mêmes dates et au cours du jour, à partir de la valeur de votre portefeuille au début de la période. Rendement cumulé sur la période, annualisé au-delà d'un an. Indices dans leur devise de cotation (dollar pour URTH et le S&P 500). MSCI World approximé via l'ETF URTH (frais ~0,24 %), faute de ticker Yahoo Finance direct pour l'indice.",
+      "since": "Depuis le {date}, avec vos versements aux mêmes dates",
+      "sameFlows": "mêmes versements :"
     },
     "radar": {
       "title": "Radar d'allocation",
@@ -863,6 +890,14 @@
       "rest": "Marchés, intérêts, revalorisations",
       "incomeLink": "Revenus",
       "taxLink": "Plus-values"
+    },
+    "returns": {
+      "title": "Rendement du portefeuille (titres et crypto)",
+      "twr": "Rendement pondéré par le temps (TWR) depuis le {date} :",
+      "xirr": "Taux de rendement interne (XIRR) :",
+      "xirrIncomplete": "historique des flux incomplet, versements retrouvés / montant investi :",
+      "xirrNone": "non calculé (moins d'un an de versements, ou prix de revient manquant)",
+      "tooltip": "TWR : rendement des placements eux-mêmes, calculé jour par jour sur les soldes enregistrés, en retirant chaque jour les versements et les retraits. Une vente réinvestie dans une autre enveloppe ne le change pas. XIRR : taux annuel qui égalise tous vos versements et retraits avec la valeur actuelle, il tient compte du moment où l'argent a été placé. Il n'est affiché que si les versements retrouvés correspondent au montant investi à 2 % près, sinon un historique manquant le fausserait. Périmètre : tous les comptes titres et crypto, car un compte espèces de courtier les alimente tous."
     }
   },
   "settings": {
@@ -927,6 +962,23 @@
       "rateHistoryAdd": "Ajouter",
       "rateHistoryHint": "Les taux réglementés changent en cours d'année. Enregistre l'ancien taux et la date à laquelle il a cessé de s'appliquer : l'estimation de fin d'année valorise alors chaque quinzaine au taux qu'elle portait vraiment.",
       "interestRateUnset": "Aucun taux renseigné : ce compte ne compte pas dans l'estimation des revenus passifs."
+    },
+    "taxProfile": {
+      "title": "Profil fiscal",
+      "subtitle": "Calcule les taux suggérés ci-dessus à partir de votre situation. Il ne remplace jamais le taux d'un compte sans votre accord.",
+      "option": "Imposition des plus-values",
+      "optionPfu": "Prélèvement forfaitaire unique (flat tax)",
+      "optionBareme": "Barème progressif (case 2OP)",
+      "optionHint": "Flat tax : 12,8 % d'impôt sur le revenu. Barème : votre tranche marginale, avantageux si elle est à 0 % ou 11 %.",
+      "marginal": "Tranche marginale d'imposition",
+      "marginalHint": "Utilisée seulement avec le barème progressif.",
+      "levies": "Prélèvements sociaux",
+      "leviesHint": "18,6 % sur les revenus du capital depuis le 1er janvier 2026.",
+      "suggested": "Taux suggérés : CTO et crypto {taxed}, PEA {pea} après 5 ans (un PEA de moins de 5 ans est compté au taux du CTO).",
+      "apply": "Appliquer à mes comptes",
+      "applyHint": "Copie le taux du profil enregistré sur vos comptes CTO, PEA et crypto (hors comptes partagés et sociétés).",
+      "applied": "{count, plural, one {# compte mis à jour} other {# comptes mis à jour}}",
+      "appliedNone": "Vos comptes suivent déjà ce profil"
     },
     "language": {
       "title": "Langue"
@@ -1233,7 +1285,8 @@
       "emptyTitle": "Aucun objectif",
       "emptyDescription": "Ajoute un objectif pour suivre sa progression sur la page Analytique.",
       "delete": "Supprimer",
-      "deleteDescription": "Cet objectif sera définitivement supprimé."
+      "deleteDescription": "Cet objectif sera définitivement supprimé.",
+      "accountFinancialNetWorth": "Patrimoine financier (sans les véhicules)"
     },
     "gcConnected": "Connexion bancaire établie. Les comptes ont été importés.",
     "gcError": "La connexion bancaire a échoué. Réessaie depuis l'institution concernée.",
@@ -1547,7 +1600,8 @@
     "addFirst": "Ajoutez d'abord une institution dans Paramètres.",
     "currency": "Devise",
     "balanceIn": "Solde initial ({currency})",
-    "rateUnavailable": "Impossible d'obtenir le taux {currency} → {base} pour le moment. Réessayez dans quelques minutes."
+    "rateUnavailable": "Impossible d'obtenir le taux {currency} → {base} pour le moment. Réessayez dans quelques minutes.",
+    "typeEmployeeSavings": "Épargne salariale (PEE, PERCO)"
   },
   "addHolding": {
     "editTitle": "Modifier : {ticker}",
@@ -1653,7 +1707,8 @@
     "editTrigger": "Modifier le compte",
     "editTitle": "Modifier le compte",
     "typeField": "Type",
-    "typeHint": "Si ta banque classe mal ce compte : la synchronisation gardera ton choix."
+    "typeHint": "Si ta banque classe mal ce compte : la synchronisation gardera ton choix.",
+    "typeHintManual": "Par exemple « Épargne salariale » pour un PEE créé en compte courant."
   },
   "updateRealEstate": {
     "title": "Mettre à jour : {name}",
@@ -1667,7 +1722,9 @@
     "liability": "Crédit auto restant dû (€)",
     "insurance": "Assurance mensuelle (€)",
     "tip": "Consultez l'argus ou une estimation récente pour la valeur actuelle.",
-    "submit": "Enregistrer"
+    "submit": "Enregistrer",
+    "depreciation": "Décote annuelle (%)",
+    "depreciationHint": "Facultatif. La valeur baisse d'autant chaque année à partir de la date où vous l'avez saisie, sans que vous ayez à la modifier. Saisir une nouvelle valeur relance le calcul."
   },
   "connectOpenBanking": {
     "title": "Connecter {name} via Open Banking",
@@ -1786,7 +1843,8 @@
     "mdProjectedEnd": "Fin prévue",
     "mdProgress": "Avancement",
     "mdField": "**{label}** : {value}",
-    "mdFileName": "comptes"
+    "mdFileName": "comptes",
+    "mdDataAsOf": "Données enregistrées au {when}"
   },
   "charts": {
     "noData": "Aucune donnée",
@@ -1840,11 +1898,12 @@
     "mdPerformance": "Performance investissements",
     "mdPassive": "Revenus passifs estimés",
     "mdHistory": "Historique mensuel",
-    "mdNetWorthAfterTax": "Patrimoine net (après impôts latents)",
+    "mdNetWorthAfterTax": "Patrimoine net après impôts",
     "mdNetWorth": "Patrimoine net",
     "mdGross": "Patrimoine brut",
     "mdDebts": "Dettes",
     "mdTaxes": "Impôts latents",
+    "mdTaxDue": "Impôt dû sur plus-values réalisées",
     "mdInvestedRate": "Taux investi",
     "mdSavingsRate": "Taux d'épargne",
     "mdSalary": "Salaire net mensuel",
@@ -1868,6 +1927,7 @@
     "mdColPerf": "Performance",
     "mdSummaryLine": "**Total** : investi {invested}  ·  valeur {value}  ·  PV brute {gain}  ·  net après impôts {netGain}  ·  perf {perf}{cagr}",
     "mdCagrSuffix": "  ·  CAGR : {cagr}",
+    "mdGainsBreakdownLine": "Dont plus-value latente {latent}  ·  réalisée {realized} (dont {realizedYear} en {year})  ·  prix de revient des positions détenues {heldCost}",
     "mdColMonth": "Mois",
     "mdColNetWorth": "Patrimoine net",
     "mdColChange": "Variation",
@@ -1904,7 +1964,21 @@
     "mdPassiveYearEndEstimate": "Estimation alternative, basée sur l'historique réel des soldes plutôt que sur le solde actuel seul (méthode des quinzaines) - peut différer du chiffre ci-dessus si un solde a beaucoup varié cette année : intérêts estimés en fin d'année : {amount}.",
     "mdFileName": "analytique",
     "mdOwnFundsRunway": "Runway sur fonds propres",
-    "mdYearChange": "Variation depuis le début de l'année"
+    "mdYearChange": "Variation depuis le début de l'année",
+    "mdTwrLine": "Rendement pondéré par le temps (TWR) depuis le {since} : {cumulative}",
+    "mdTwrAnnualSuffix": " ({annual} / an)",
+    "mdXirrLine": "Taux de rendement interne (XIRR) : {rate} / an",
+    "mdXirrIncompleteLine": "Taux de rendement interne (XIRR) : non calculé, historique des flux incomplet (versements retrouvés {flows}, montant investi {invested})",
+    "mdSameFlowsHeading": "Avec vos versements aux mêmes dates, depuis le {since} :",
+    "mdColCumulative": "Rendement cumulé",
+    "mdNetWorthBeforeTax": "Patrimoine net avant impôts",
+    "mdDataAsOf": "Données enregistrées au {when}",
+    "mdLiquidAvailable": "Liquidités (comptes courants et épargne)",
+    "mdYearChangeStart": "Variation annuelle mesurée depuis",
+    "mdYearChangeFromJanuary": "le 1er janvier",
+    "mdYearChangeFromMonth": "{month} (début de l'historique, pas le 1er janvier)",
+    "mdFinancialNetWorth": "Patrimoine financier (hors véhicules)",
+    "mdGoalBasis": "Objectif mesuré sur"
   },
   "discretion": {
     "hide": "Masquer les montants",

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db/prisma";
 import { getViewContext } from "@/lib/auth-context";
+import { loadDataAsOf } from "@/lib/services/data-as-of";
 import { formatCurrency, localeToIntl } from "@/lib/utils/format";
 import Link from "next/link";
 import { AddAccountDialog } from "@/components/accounts/add-account-dialog";
@@ -63,10 +64,10 @@ export default async function AccountsPage({
   // goes to the company. On a granted portfolio, neither.
   const companies = await loadAccountsPageCompanies(viewer.id, { readOnly, companyId });
 
-  const [fiatAccounts, investAccounts, realEstateAccounts, automobileAccounts, loanAccounts, institutions] =
+  const [fiatAccounts, investAccounts, realEstateAccounts, automobileAccounts, loanAccounts, institutions, dataAsOf] =
     await Promise.all([
       prisma.account.findMany({
-        where: { id: { in: accountIds }, type: { in: ["CHECKING", "SAVINGS", "MEAL_VOUCHER"] } },
+        where: { id: { in: accountIds }, type: { in: ["CHECKING", "SAVINGS", "MEAL_VOUCHER", "EMPLOYEE_SAVINGS"] } },
         include: {
           institution: { select: { id: true, name: true, logoUrl: true } },
           history: { orderBy: [{ recordedAt: "desc" }, { id: "desc" }], take: 14 },
@@ -105,13 +106,14 @@ export default async function AccountsPage({
         orderBy: { name: "asc" },
         select: { id: true, name: true },
       }),
+      loadDataAsOf(accountIds),
     ]);
 
   const now = new Date();
   const fiatRows = fiatAccounts.map(computeFiatRow);
   const investRows = investAccounts.map(computeInvestRow);
   const realEstateRows = realEstateAccounts.map(computeRealEstateRow);
-  const automobileRows = automobileAccounts.map(computeAutomobileRow);
+  const automobileRows = automobileAccounts.map((a) => computeAutomobileRow(a, now));
   const loanRows = loanAccounts.map((loan) => computeLoanRow(loan, now));
   const loanTotalCents = loanRows.reduce((sum, row, i) => {
     const capital = row.hasParams ? row.stats.currentCapitalCents : loanAccounts[i].liabilityCents ?? BigInt(0);
@@ -137,6 +139,7 @@ export default async function AccountsPage({
             realEstateAccounts={realEstateRows.map(toRealEstateExport)}
             automobileAccounts={automobileRows.map(toAutomobileExport)}
             loanAccounts={loanRows.map((r) => toLoanExport(r, intlLocale)).filter((r) => r !== null)}
+            dataAsOf={dataAsOf?.toISOString() ?? null}
           />
           {/* immobilier/automobiles/credits have their own dedicated add
               dialog further down (with type-specific fields this generic

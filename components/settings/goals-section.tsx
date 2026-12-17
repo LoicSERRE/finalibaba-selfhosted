@@ -18,6 +18,8 @@ type GoalRow = {
   targetCents: bigint;
   targetDate: Date | null;
   accountId: string | null;
+  /** NET_WORTH or FINANCIAL (without the cars), for a goal with no account (v2.24). */
+  basis: string;
   account: { id: string; name: string } | null;
 };
 
@@ -97,9 +99,10 @@ function GoalDialog({
         <Select
           label={t("accountField")}
           name="accountId"
-          defaultValue={goal?.accountId ?? ""}
+          defaultValue={goal?.accountId ?? (goal?.basis === "FINANCIAL" ? "__financial__" : "")}
           options={[
             { value: "", label: t("accountAllNetWorth") },
+            { value: "__financial__", label: t("accountFinancialNetWorth") },
             ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${ta(a.type)})` })),
           ]}
         />

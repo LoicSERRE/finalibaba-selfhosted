@@ -10,6 +10,7 @@
  * fifteen call sites keep importing from one module.
  */
 import { getAccountTaxRate } from "@/lib/domain/tax";
+import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import { calcCurrentCapital, hasLoanParams, historyLiabilityCents, isBankReportedLoan } from "@/lib/domain/loan";
 import { ALLOCATION_CATEGORY_COLORS as CATEGORY_COLORS } from "@/lib/utils/palette";
 import { mergedKeys, shareTotals, sharesOn, type CompanyShare } from "@/lib/domain/company";
@@ -17,7 +18,6 @@ import {
   computeSavingsInterestProjection,
   computeGoalRows,
   computeDebtAccounts,
-  computeBenchmarkCAGRs,
   analyseHoldings,
   analyseFiatAccount,
   type PendingDividendRow,
@@ -25,6 +25,7 @@ import {
 import type {
   AnalyticsInput,
   AnalyticsResult,
+  AnalyticsSale,
   AllocationSliceResult,
   AssetRow,
   DividendCalendarRow,
@@ -34,6 +35,8 @@ import type {
   TopAssetRow,
   YearChange,
 } from "@/lib/domain/analytics-types";
+import { computeTaxDue } from "@/lib/domain/tax-due";
+import { portfolioReturns, type PortfolioReturns } from "@/lib/domain/investment-returns";
 
 export * from "@/lib/domain/analytics-market";
 export * from "@/lib/domain/analytics-types";
@@ -46,7 +49,7 @@ export * from "@/lib/domain/analytics-export";
 // steps below; __tests__/money-characterization.test.ts pins the whole result
 // to the cent, with and without market data, and did not move.
 
-type InvestPerfRowInternal = Omit<InvestPerfRow, "returnPct" | "gainNet" | "cagr">;
+type InvestPerfRowInternal = Omit<InvestPerfRow, "returnPct" | "gainNet" | "cagr" | "realizedGain" | "soldCostBasis">;
 type Account = AnalyticsInput["accounts"][number];
 
 /** Everything the per-account pass accumulates. */
@@ -56,6 +59,14 @@ type AccountTotals = {
   /** Owed on loans whose money still sits on the user's accounts. */
   borrowedFundsHeld: bigint;
   hasFundsHeldLoan: boolean;
+  /** Current and savings accounts: what pays the bills (the runway, v2.24). */
+  liquidCents: bigint;
+  /** Cars' value net of their own liability, unclamped (v2.24): what the
+   *  financial net worth leaves out. A car worth less than its loan lowers
+   *  net worth, so leaving it out raises the financial figure: the loan goes
+   *  with the car it paid for. */
+  vehicleNetCents: bigint;
+  hasVehicles: boolean;
   totalLatentTax: bigint;
   // Gain-weighted blended effective tax rate across every account with a real
   // unrealized gain, for the projection chart's tax-aware mode (see
@@ -91,6 +102,9 @@ function emptyTotals(): AccountTotals {
     totalLiabilities: BigInt(0),
     borrowedFundsHeld: BigInt(0),
     hasFundsHeldLoan: false,
+    liquidCents: BigInt(0),
+    vehicleNetCents: BigInt(0),
+    hasVehicles: false,
     totalLatentTax: BigInt(0),
     weightedTaxRateSum: 0,
     totalPositiveGainCents: BigInt(0),
@@ -107,6 +121,7 @@ function emptyTotals(): AccountTotals {
       crypto: BigInt(0),
       realEstate: BigInt(0),
       auto: BigInt(0),
+      employeeSavings: BigInt(0),
     },
     assetRows: [],
     investPerfRowsInternal: [],
@@ -120,13 +135,17 @@ type AccountValuation = {
   basis: { costBasis: bigint; gain: bigint; tax: bigint } | null;
 };
 
-/** Real estate and cars: a manual value, with equity counted in allocation. */
-function addManualAsset(t: AccountTotals, account: Account): AccountValuation {
-  const value = account.manualValueCents ?? BigInt(0);
+/** Real estate and cars: a manual value (a car's net of its yearly depreciation), with equity counted in allocation. */
+function addManualAsset(t: AccountTotals, account: Account, now: Date): AccountValuation {
+  const value = depreciatedValueCents(account, now);
   const liability = account.liabilityCents ?? BigInt(0);
   t.totalLiabilities += liability;
   const equity = value - liability > BigInt(0) ? value - liability : BigInt(0);
   t.allocation[account.type === "AUTOMOBILE" ? "auto" : "realEstate"] += equity;
+  if (account.type === "AUTOMOBILE") {
+    t.vehicleNetCents += value - liability;
+    t.hasVehicles = true;
+  }
   t.grossAssets += value;
   return { value, basis: null };
 }
@@ -211,12 +230,23 @@ function addFiatAccount(t: AccountTotals, account: Account): AccountValuation {
   t.weightedSavingsRateSum += fiat.weightedRateSum;
   t.savingsBalanceWithRateCents += fiat.balanceWithRateCents;
   if (fiat.missingRate) t.accountsMissingInterestRate += 1;
+  // Meal vouchers only buy food: they are not money the runway can spend.
+  if (account.type !== "MEAL_VOUCHER") t.liquidCents += fiat.value;
   t.grossAssets += fiat.value;
   return { value: fiat.value, basis: null };
 }
 
-function valueAccount(t: AccountTotals, account: Account, yfData: AnalyticsInput["yfData"]): AccountValuation {
-  if (account.type === "REAL_ESTATE" || account.type === "AUTOMOBILE") return addManualAsset(t, account);
+/** A company savings plan (PEE, PERCO): its balance, invested, in its own bucket. */
+function addEmployeeSavings(t: AccountTotals, account: Account): AccountValuation {
+  const value = account.history[0]?.balanceCents ?? BigInt(0);
+  t.allocation["employeeSavings"] += value;
+  t.grossAssets += value;
+  return { value, basis: null };
+}
+
+function valueAccount(t: AccountTotals, account: Account, yfData: AnalyticsInput["yfData"], now: Date): AccountValuation {
+  if (account.type === "REAL_ESTATE" || account.type === "AUTOMOBILE") return addManualAsset(t, account, now);
+  if (account.type === "EMPLOYEE_SAVINGS") return addEmployeeSavings(t, account);
   if (account.type === "INVESTMENT" || account.type === "CRYPTO") return addInvestmentAccount(t, account, yfData);
   return addFiatAccount(t, account);
 }
@@ -234,7 +264,7 @@ function aggregateAccounts(accounts: Account[], yfData: AnalyticsInput["yfData"]
       }
       continue;
     }
-    const { value, basis } = valueAccount(t, account, yfData);
+    const { value, basis } = valueAccount(t, account, yfData, now);
     t.assetRows.push({
       id: account.id,
       name: account.name,
@@ -252,9 +282,9 @@ function aggregateAccounts(accounts: Account[], yfData: AnalyticsInput["yfData"]
 
 const YEAR_MS = 365.25 * 86_400_000;
 
-/** CAGR(r) = (value / cost)^(1/years) − 1, as a percentage. */
-function cagrPct(value: number, cost: number, years: number): number {
-  return (Math.pow(value / cost, 1 / years) - 1) * 100;
+/** A cumulative return spread over `years`, as a percentage a year. */
+function annualPct(cumulativePct: number, years: number): number {
+  return (Math.pow(1 + cumulativePct / 100, 1 / years) - 1) * 100;
 }
 
 /** Math.round(part / whole * 100), or the fallback when there is no whole. */
@@ -266,54 +296,116 @@ function sumBy(rows: InvestPerfRowInternal[], pick: (r: InvestPerfRowInternal) =
   return rows.reduce((s, r) => s + pick(r), BigInt(0));
 }
 
-/**
- * Overall CAGR, over a duration weighted by invested capital. Only when every
- * account has a start date, and never for less than a month of history.
- */
-function portfolioCAGR(rows: InvestPerfRowInternal[], totalCost: bigint, totalValue: bigint, nowMs: number) {
-  const allHaveDates = rows.length > 0 && rows.every((r) => r.investmentStartDate !== null);
-  if (!allHaveDates || totalCost <= BigInt(0)) return { allHaveDates, cagr: null, weightedYears: null };
-  const weightedYears = rows.reduce((sum, r) => {
-    const years = (nowMs - r.investmentStartDate!.getTime()) / YEAR_MS;
-    return sum + years * Number(r.costBasis);
-  }, 0) / Number(totalCost);
-  if (weightedYears < 1 / 12) return { allHaveDates, cagr: null, weightedYears: null };
-  return { allHaveDates, cagr: cagrPct(Number(totalValue), Number(totalCost), weightedYears), weightedYears };
-}
+/** What an account's recorded sales locked in. */
+type Realized = { gain: bigint; soldCostBasis: bigint };
+const NOTHING_SOLD: Realized = { gain: BigInt(0), soldCostBasis: BigInt(0) };
 
-/** Per-row return%, net gain and CAGR, computed once rather than in JSX. */
-function withReturns(row: InvestPerfRowInternal, nowMs: number): InvestPerfRow {
-  const returnPct = Number(row.costBasis) > 0 ? (Number(row.gain) / Number(row.costBasis)) * 100 : 0;
-  let cagr: number | null = null;
-  if (row.investmentStartDate && Number(row.costBasis) > 0) {
-    const years = (nowMs - row.investmentStartDate.getTime()) / YEAR_MS;
-    if (years >= 1 / 12) cagr = cagrPct(Number(row.value), Number(row.costBasis), years);
+/** Realised gain and sold cost basis per account, all years. */
+function realizedByAccount(sales: readonly AnalyticsSale[]): Map<string, Realized> {
+  const byAccount = new Map<string, Realized>();
+  for (const sale of sales) {
+    const r = byAccount.get(sale.accountId) ?? NOTHING_SOLD;
+    byAccount.set(sale.accountId, {
+      gain: r.gain + sale.proceedsCents - sale.costBasisCents,
+      soldCostBasis: r.soldCostBasis + sale.costBasisCents,
+    });
   }
-  return { ...row, returnPct, gainNet: row.gain - row.tax, cagr };
+  return byAccount;
 }
 
-/** Investment performance (CTO / PEA): totals, overall CAGR, per-row figures. */
-function computeInvestmentPerformance(rows: InvestPerfRowInternal[], nowMs: number) {
+/** Realised gain of the sales dated in `year` (UTC calendar year). */
+function realizedGainOfYear(sales: readonly AnalyticsSale[], accountIds: ReadonlySet<string>, year: number): bigint {
+  return sales.reduce(
+    (sum, s) => (accountIds.has(s.accountId) && s.date.getUTCFullYear() === year ? sum + s.proceedsCents - s.costBasisCents : sum),
+    BigInt(0),
+  );
+}
+
+/**
+ * Per-row return%, net gain and annual rate, computed once rather than in
+ * JSX. The return is measured against everything the account ever bought,
+ * held or sold, so a sale neither inflates nor erases it; the annual rate
+ * spreads that same return over the years since the account's start date.
+ */
+function withReturns(row: InvestPerfRowInternal, nowMs: number, realized: Realized): InvestPerfRow {
+  const boughtCost = row.costBasis + realized.soldCostBasis;
+  const returnPct = Number(boughtCost) > 0 ? (Number(row.gain + realized.gain) / Number(boughtCost)) * 100 : 0;
+  let cagr: number | null = null;
+  if (row.investmentStartDate && Number(boughtCost) > 0) {
+    const years = (nowMs - row.investmentStartDate.getTime()) / YEAR_MS;
+    if (years >= 1 / 12) cagr = annualPct(returnPct, years);
+  }
+  return { ...row, realizedGain: realized.gain, soldCostBasis: realized.soldCostBasis, returnPct, gainNet: row.gain - row.tax, cagr };
+}
+
+/**
+ * Investment performance (CTO / PEA): totals, overall CAGR, per-row figures.
+ * The money invested is the net amount put in - cost basis held minus every
+ * realised gain - so a gain sold in one account and reinvested in another
+ * counts once, as a gain, and never as a new contribution.
+ */
+function computeInvestmentPerformance(rows: InvestPerfRowInternal[], nowMs: number, sales: readonly AnalyticsSale[]) {
+  const realized = realizedByAccount(sales);
   const investTotalCostBasis = sumBy(rows, (r) => r.costBasis);
   const investTotalValue = sumBy(rows, (r) => r.value);
   const investTotalGain = sumBy(rows, (r) => r.gain);
   const investTotalTax = sumBy(rows, (r) => r.tax);
-  const investReturnPct = investTotalCostBasis > BigInt(0)
-    ? (Number(investTotalGain) / Number(investTotalCostBasis)) * 100
+  const investTotalRealizedGain = rows.reduce((sum, r) => sum + (realized.get(r.id) ?? NOTHING_SOLD).gain, BigInt(0));
+  const investTotalInvested = investTotalCostBasis - investTotalRealizedGain;
+  const investReturnPct = investTotalInvested > BigInt(0)
+    ? (Number(investTotalGain + investTotalRealizedGain) / Number(investTotalInvested)) * 100
     : 0;
-  const overall = portfolioCAGR(rows, investTotalCostBasis, investTotalValue, nowMs);
+  const rowIds = new Set(rows.map((r) => r.id));
   return {
     investTotalCostBasis,
+    investTotalInvested,
     investTotalValue,
     investTotalGain,
+    investTotalRealizedGain,
+    investRealizedGainThisYear: realizedGainOfYear(sales, rowIds, new Date(nowMs).getUTCFullYear()),
+    investRealizedYear: new Date(nowMs).getUTCFullYear(),
     investTotalTax,
-    investTotalGainNet: investTotalGain - investTotalTax,
+    // What the gross gain leaves once the latent tax is paid. The tax a sale
+    // already made due is not latent, it is a debt (taxDue, lot 3).
+    investTotalGainNet: investTotalGain + investTotalRealizedGain - investTotalTax,
     investReturnPct,
-    investAllHaveDates: overall.allHaveDates,
-    investCAGR: overall.cagr,
-    investCAGRWeightedYears: overall.weightedYears,
-    investPerfRows: rows.map((row) => withReturns(row, nowMs)),
+    investAllHaveDates: rows.length > 0 && rows.every((r) => r.investmentStartDate !== null),
+    investPerfRows: rows.map((row) => withReturns(row, nowMs, realized.get(row.id) ?? NOTHING_SOLD)),
   };
+}
+
+const isPortfolioAccount = (type: string) => type === "INVESTMENT" || type === "CRYPTO";
+
+/**
+ * TWR, XIRR and the indices run with the same flows, for the portfolio made
+ * of every INVESTMENT and CRYPTO account: a broker's cash account pays for
+ * both, and its ledger cannot tell which one a purchase went to.
+ */
+function computePortfolioReturns(input: AnalyticsInput, assetRows: readonly AssetRow[]): PortfolioReturns {
+  const rows = assetRows.filter((r) => isPortfolioAccount(r.type));
+  const accountIds = new Set(rows.map((r) => r.id));
+  const realized = (input.sales ?? [])
+    .filter((s) => accountIds.has(s.accountId))
+    .reduce((sum, s) => sum + s.proceedsCents - s.costBasisCents, BigInt(0));
+  // Net money invested, as investTotalInvested, over the whole portfolio -
+  // unknown as soon as one account has a position without a cost basis.
+  const costBasis = rows.every((r) => r.costBasis !== null) ? rows.reduce((sum, r) => sum + r.costBasis!, BigInt(0)) : null;
+  return portfolioReturns({
+    snapshots: input.allBalances,
+    accountIds,
+    flows: input.investmentFlows ?? [],
+    valueCents: rows.reduce((sum, r) => sum + r.value, BigInt(0)),
+    investedCents: costBasis === null ? null : costBasis - realized,
+    indices: { msciWorld: input.msciWorldHistory, sp500: input.sp500History, cac40: input.cac40History },
+    now: input.now,
+  });
+}
+
+/** The indices' annual rates over the TWR's window, when that window is a year or more. */
+function benchmarkAnnualRates(returns: PortfolioReturns): AnalyticsResult["benchmarkCAGRs"] {
+  if (returns.twr?.annualizedPct == null || returns.benchmarks === null) return null;
+  const rate = (s: { annualizedPct: number | null } | null) => s?.annualizedPct ?? null;
+  return { msciWorld: rate(returns.benchmarks.msciWorld), sp500: rate(returns.benchmarks.sp500), cac40: rate(returns.benchmarks.cac40) };
 }
 
 /**
@@ -494,12 +586,8 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
   const totalLiabilities = t.totalLiabilities + shares.liabilitiesCents;
   allocation["companies"] = (allocation["companies"] ?? BigInt(0)) + shares.assetsCents;
 
-  const perf = computeInvestmentPerformance(t.investPerfRowsInternal, nowMs);
-  const benchmarkCAGRs = computeBenchmarkCAGRs(
-    { msciWorld: input.msciWorldHistory, sp500: input.sp500History, cac40: input.cac40History },
-    perf.investCAGRWeightedYears,
-    nowMs,
-  );
+  const perf = computeInvestmentPerformance(t.investPerfRowsInternal, nowMs, input.sales ?? []);
+  const returns = computePortfolioReturns(input, assetRows);
 
   // "Net worth" means AFTER latent tax, here as in lib/domain/dashboard.ts.
   // These two files used to disagree - this one called the pre-tax figure
@@ -507,12 +595,25 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
   // display the after-tax one, but the goals on the same page were fed this
   // variable, so a goal could read 100% complete against a number the card
   // directly above it said you did not have.
+  //
+  // Since v2.24 "after tax" also takes off the tax owed on gains already
+  // realised: selling at a gain moves the tax from latent to due, it does not
+  // make it disappear (lib/domain/tax-due.ts).
+  const taxDue = computeTaxDue(input.sales ?? [], accounts, {
+    country: input.taxContext?.country ?? null,
+    paidYears: input.taxContext?.paidYears ?? new Set(),
+    now,
+  });
   const netWorthBeforeTax = grossAssets - totalLiabilities;
-  const netWorth = netWorthBeforeTax - totalLatentTax;
+  const netWorth = netWorthBeforeTax - totalLatentTax - taxDue.unsettledCents;
+  // v2.24: what is saved or invested, not what is driven.
+  const financialNetWorth = netWorth - t.vehicleNetCents;
 
   // Allocation metrics: "garantis" (cash + savings) against "risqués".
   const garantis = allocation["cash"] + allocation["savings"];
-  const risques = allocation["investments"] + allocation["crypto"];
+  // A company savings plan is invested in funds and locked for years:
+  // never guaranteed (v2.24).
+  const risques = allocation["investments"] + allocation["crypto"] + allocation["employeeSavings"];
 
   // Passive income ESTIMATE, net after tax. Dividends: net of flat tax /
   // social levies by account type. Savings interest: already net.
@@ -534,11 +635,15 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     hasData: accounts.length > 0 || companyShares.length > 0,
     netWorth,
     netWorthBeforeTax,
+    financialNetWorth,
+    hasVehicles: t.hasVehicles,
     grossAssets,
     totalLiabilities,
     totalLatentTax,
-    investedPct: roundedPct(allocation["investments"] + allocation["crypto"], grossAssets, 0),
-    hasTaxData: totalLatentTax > BigInt(0),
+    unsettledTaxDue: taxDue.unsettledCents,
+    taxYears: taxDue.years,
+    investedPct: roundedPct(allocation["investments"] + allocation["crypto"] + allocation["employeeSavings"], grossAssets, 0),
+    hasTaxData: totalLatentTax > BigInt(0) || taxDue.unsettledCents > BigInt(0),
     effectiveTaxRate: t.totalPositiveGainCents > BigInt(0) ? t.weightedTaxRateSum / Number(t.totalPositiveGainCents) : 0,
     momDelta,
     hasSalary: settings.salaryNetCents > BigInt(0),
@@ -548,11 +653,14 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     monthlySavedCents: settings.monthlySavedCents,
     hasExpenses,
     // Runway = total savings / monthly expenses.
-    runwayMonths: hasExpenses ? Number(allocation["savings"]) / Number(settings.monthlyExpensesCents) : null,
-    ...ownFundsRunway(allocation["savings"], t, settings.monthlyExpensesCents),
+    // Current accounts count since v2.24: the money on them pays the bills
+    // just as much as a savings account does.
+    runwayMonths: hasExpenses ? Number(t.liquidCents) / Number(settings.monthlyExpensesCents) : null,
+    ...ownFundsRunway(t.liquidCents, t, settings.monthlyExpensesCents),
+    liquidCents: t.liquidCents,
     monthlyExpensesCents: settings.monthlyExpensesCents,
     savingsCents: allocation["savings"],
-    goals: computeGoalRows(goals, assetRows, accounts, netWorth),
+    goals: computeGoalRows(goals, assetRows, accounts, netWorth, financialNetWorth),
     ...computeRealYtdIncome(incomeEventsYtd),
     annualDividendsCents: t.annualDividendsCents,
     annualDividendsNetCents: t.annualDividendsNetCents,
@@ -570,16 +678,23 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     dividendCalendar: buildDividendCalendar(t.dividendRowsData, yfData, nowMs),
     investPerfRows: perf.investPerfRows,
     investTotalCostBasis: perf.investTotalCostBasis,
+    investTotalInvested: perf.investTotalInvested,
     investTotalValue: perf.investTotalValue,
     investTotalGain: perf.investTotalGain,
+    investTotalRealizedGain: perf.investTotalRealizedGain,
+    investRealizedGainThisYear: perf.investRealizedGainThisYear,
+    investRealizedYear: perf.investRealizedYear,
     investTotalTax: perf.investTotalTax,
     investTotalGainNet: perf.investTotalGainNet,
     investReturnPct: perf.investReturnPct,
-    investCAGR: perf.investCAGR,
+    // The annual figure every surface called "CAGR" is now the annualised
+    // time-weighted return: none under a year of balance history.
+    investCAGR: returns.twr?.annualizedPct ?? null,
     investAllHaveDates: perf.investAllHaveDates,
     taxRatePea: settings.taxRatePea,
     taxRateCto: settings.taxRateCto,
-    benchmarkCAGRs,
+    benchmarkCAGRs: benchmarkAnnualRates(returns),
+    investReturns: returns,
     garantis,
     risques,
     garantisPct: roundedPct(garantis, garantis + risques, 50),
@@ -590,7 +705,7 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     topAssets: buildTopAssets(assetRows, grossAssets),
     assetRows,
     // Asset-backed liabilities (real estate, auto) only - LOAN accounts have their own tab.
-    debtAccounts: computeDebtAccounts(accounts),
+    debtAccounts: computeDebtAccounts(accounts, now),
     debtRatio: roundedPct(totalLiabilities, grossAssets, 0),
   };
 }

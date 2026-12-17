@@ -101,7 +101,8 @@
     "CRYPTO": "Crypto",
     "AUTOMOBILE": "Auto",
     "REAL_ESTATE": "Real estate",
-    "LOAN": "Loan"
+    "LOAN": "Loan",
+    "EMPLOYEE_SAVINGS": "Employee savings"
   },
   "allocation": {
     "cash": "Cash",
@@ -110,17 +111,19 @@
     "crypto": "Crypto",
     "realEstate": "Real estate",
     "auto": "Auto",
-    "companies": "Companies"
+    "companies": "Companies",
+    "employeeSavings": "Employee savings"
   },
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Overview of your wealth",
-    "netWorth": "Net Worth",
+    "netWorth": "Net worth after tax",
     "last30d": "over 30 days",
     "gross": "Gross",
     "liabilities": "Liabilities",
     "debts": "Debts",
     "latentTax": "Latent taxes",
+    "taxDue": "Tax due on realised gains",
     "netWorthChart": "Net worth history",
     "allocationChart": "Asset allocation",
     "allocationHistoryChart": "Allocation over time",
@@ -375,7 +378,14 @@
       "errorNotManual": "Only a manual entry can be deleted here.",
       "errorRateUnavailable": "The exchange rate for this date cannot be fetched. Try again in a few minutes."
     },
-    "inBaseCurrency": "≈ {amount}"
+    "inBaseCurrency": "≈ {amount}",
+    "peaCeiling": {
+      "title": "PEA pay-ins (ceiling)",
+      "aria": "{pct}% of the pay-in ceiling",
+      "remaining": "{amount} of pay-ins left",
+      "over": "Pay-in ceiling exceeded",
+      "since": "pay-ins tracked since {date}"
+    }
   },
   "budgets": {
     "title": "Budgets",
@@ -692,21 +702,33 @@
     "mdSummary": "Summary",
     "mdIndicator": "Indicator",
     "mdValue": "Value",
-    "mdFileName": "tax-report-{year}"
+    "mdFileName": "tax-report-{year}",
+    "estimated": "estimated",
+    "mdTaxDueDate": "Payment deadline",
+    "lossUsed": "Earlier losses offset:",
+    "cryptoExempt": "Crypto disposals of the year under 305 EUR: exempt",
+    "taxDueBy": "Tax to pay in {date}, deducted from net worth after tax until then.",
+    "unratedGain": "A taxable account has no rate: the tax is understated.",
+    "paid": "Paid",
+    "markPaid": "Mark as paid",
+    "paidPastDue": "Past the due date: counted as paid",
+    "cryptoApproximate": "Crypto: at least one sale without the global-portfolio figures (recorded before v2.24), counted at its own cost basis: the tax is approximate"
   },
   "analytics": {
     "title": "Analytics",
     "subtitle": "Detailed analysis of your wealth",
     "kpis": {
-      "netWorth": "Net Worth",
+      "netWorth": "Net worth after tax",
       "thisMonth": "this month",
       "beforeTax": "before taxes",
       "grossWorth": "Gross Worth",
       "totalLiabilities": "Total liabilities",
       "debts": "Debts:",
       "latentTax": "Latent taxes:",
+      "taxDue": "Tax due on realised gains:",
       "investedRate": "Invested rate",
-      "ofGross": "of gross worth"
+      "ofGross": "of gross worth",
+      "financial": "without vehicles (financial net worth)"
     },
     "savingsRate": {
       "title": "Savings rate",
@@ -722,7 +744,7 @@
       "title": "Runway · Months of survival",
       "configureExpenses": "Set up your expenses →",
       "months": "{count} months",
-      "detail": "{savings} savings / {expenses} / month",
+      "detail": "{savings} in cash (current and savings accounts) / {expenses} / month",
       "safe": "Solid safety net",
       "ok": "Acceptable buffer",
       "warning": "Warning: build up emergency savings",
@@ -732,7 +754,8 @@
     "goal": {
       "title": "{name} · target {amount}",
       "remaining": "{amount} to go",
-      "aria": "Goal: {pct}%"
+      "aria": "Goal: {pct}%",
+      "financialBasis": "financial net worth"
     },
     "passive": {
       "title": "Income received (this year)",
@@ -769,6 +792,8 @@
       "invested": "Invested",
       "currentValue": "Current value",
       "grossGain": "Gross gain",
+      "latentPart": "of which latent",
+      "realizedPart": "realised",
       "netGain": "Net gain",
       "latentTax": "latent taxes",
       "perYear": "/ yr",
@@ -790,7 +815,9 @@
       "sp500": "S&P 500",
       "cac40": "CAC 40",
       "pts": "pts",
-      "footnote": "Point-in-time comparison over the same window as your portfolio's CAGR, not a historical chart. MSCI World approximated via the URTH ETF (~0.24% expense ratio), since Yahoo Finance has no direct ticker for the index itself."
+      "footnote": "Each index receives exactly your deposits and withdrawals, on the same days at that day's price, starting from your portfolio's value at the start of the window. Cumulative return over the window, annualised past one year. Indices in their quote currency (US dollar for URTH and the S&P 500). MSCI World approximated via the URTH ETF (~0.24% expense ratio), since Yahoo Finance has no direct ticker for the index itself.",
+      "since": "Since {date}, with your flows on the same days",
+      "sameFlows": "same flows:"
     },
     "radar": {
       "title": "Allocation radar",
@@ -863,6 +890,14 @@
       "rest": "Markets, interest, revaluations",
       "incomeLink": "Income",
       "taxLink": "Capital gains"
+    },
+    "returns": {
+      "title": "Portfolio return (securities and crypto)",
+      "twr": "Time-weighted return (TWR) since {date}:",
+      "xirr": "Internal rate of return (XIRR):",
+      "xirrIncomplete": "flow history incomplete, flows found / amount invested:",
+      "xirrNone": "not computed (under a year of flows, or a missing cost basis)",
+      "tooltip": "TWR: the return of the investments themselves, computed day by day from the recorded balances, with each day's deposits and withdrawals taken out. A sale reinvested in another wrapper does not change it. XIRR: the annual rate that matches all your deposits and withdrawals to today's value, so it accounts for when the money went in. Shown only when the flows found match the amount invested to within 2 %, since missing history would skew it. Scope: every securities and crypto account, since a broker's cash account funds them all."
     }
   },
   "settings": {
@@ -927,6 +962,23 @@
       "rateHistoryAdd": "Add",
       "rateHistoryHint": "Regulated rates change mid-year. Record the previous rate and the date it stopped applying: the year-end estimate then values each fortnight at the rate it actually carried.",
       "interestRateUnset": "No rate set: this account is excluded from the passive-income estimate."
+    },
+    "taxProfile": {
+      "title": "Tax profile",
+      "subtitle": "Works out the suggested rates above from your situation. It never changes an account's rate without your say.",
+      "option": "Tax on capital gains",
+      "optionPfu": "Flat tax (PFU)",
+      "optionBareme": "Progressive scale (box 2OP)",
+      "optionHint": "Flat tax: 12.8 % income tax. Progressive scale: your marginal bracket, worth it at 0 % or 11 %.",
+      "marginal": "Marginal tax bracket",
+      "marginalHint": "Only used with the progressive scale.",
+      "levies": "Social levies",
+      "leviesHint": "18.6 % on investment income since 1 January 2026.",
+      "suggested": "Suggested rates: CTO and crypto {taxed}, PEA {pea} after 5 years (a PEA under 5 years counts at the CTO rate).",
+      "apply": "Apply to my accounts",
+      "applyHint": "Copies the saved profile's rate onto your CTO, PEA and crypto accounts (not shared or company accounts).",
+      "applied": "{count, plural, one {# account updated} other {# accounts updated}}",
+      "appliedNone": "Your accounts already follow this profile"
     },
     "language": {
       "title": "Language"
@@ -1233,7 +1285,8 @@
       "emptyTitle": "No goals yet",
       "emptyDescription": "Add a goal to track its progress on the Analytics page.",
       "delete": "Delete",
-      "deleteDescription": "This goal will be permanently deleted."
+      "deleteDescription": "This goal will be permanently deleted.",
+      "accountFinancialNetWorth": "Financial net worth (without vehicles)"
     },
     "gcConnected": "Bank connection established. Accounts have been imported.",
     "gcError": "The bank connection failed. Try again from the institution concerned.",
@@ -1547,7 +1600,8 @@
     "addFirst": "Add an institution in Settings first.",
     "currency": "Currency",
     "balanceIn": "Initial balance ({currency})",
-    "rateUnavailable": "The {currency} → {base} rate cannot be fetched right now. Try again in a few minutes."
+    "rateUnavailable": "The {currency} → {base} rate cannot be fetched right now. Try again in a few minutes.",
+    "typeEmployeeSavings": "Employee savings (PEE, PERCO)"
   },
   "addHolding": {
     "editTitle": "Edit: {ticker}",
@@ -1653,7 +1707,8 @@
     "editTrigger": "Edit account",
     "editTitle": "Edit account",
     "typeField": "Type",
-    "typeHint": "If your bank classifies this account wrongly: the sync will keep your choice."
+    "typeHint": "If your bank classifies this account wrongly: the sync will keep your choice.",
+    "typeHintManual": "For instance “Employee savings” for a company savings plan created as a current account."
   },
   "updateRealEstate": {
     "title": "Update: {name}",
@@ -1667,7 +1722,9 @@
     "liability": "Remaining auto loan (€)",
     "insurance": "Monthly insurance (€)",
     "tip": "Check the car valuation guide or a recent estimate for the current value.",
-    "submit": "Save"
+    "submit": "Save",
+    "depreciation": "Yearly depreciation (%)",
+    "depreciationHint": "Optional. The value drops by this much each year from the day you entered it, without you editing it. Entering a new value restarts the count."
   },
   "connectOpenBanking": {
     "title": "Connect {name} via Open Banking",
@@ -1786,7 +1843,8 @@
     "mdProjectedEnd": "Projected end",
     "mdProgress": "Progress",
     "mdField": "**{label}**: {value}",
-    "mdFileName": "accounts"
+    "mdFileName": "accounts",
+    "mdDataAsOf": "Data recorded as of {when}"
   },
   "charts": {
     "noData": "No data",
@@ -1840,11 +1898,12 @@
     "mdPerformance": "Investment performance",
     "mdPassive": "Estimated passive income",
     "mdHistory": "Monthly history",
-    "mdNetWorthAfterTax": "Net worth (after latent taxes)",
+    "mdNetWorthAfterTax": "Net worth after tax",
     "mdNetWorth": "Net worth",
     "mdGross": "Gross assets",
     "mdDebts": "Debts",
     "mdTaxes": "Latent taxes",
+    "mdTaxDue": "Tax due on realised gains",
     "mdInvestedRate": "Invested rate",
     "mdSavingsRate": "Savings rate",
     "mdSalary": "Monthly net salary",
@@ -1868,6 +1927,7 @@
     "mdColPerf": "Performance",
     "mdSummaryLine": "**Total**: invested {invested}  ·  value {value}  ·  gross gain {gain}  ·  net after taxes {netGain}  ·  perf {perf}{cagr}",
     "mdCagrSuffix": "  ·  CAGR: {cagr}",
+    "mdGainsBreakdownLine": "Of which latent gain {latent}  ·  realised {realized} ({realizedYear} in {year})  ·  cost basis of positions held {heldCost}",
     "mdColMonth": "Month",
     "mdColNetWorth": "Net worth",
     "mdColChange": "Change",
@@ -1904,7 +1964,21 @@
     "mdPassiveYearEndEstimate": "Alternative estimate, based on real historical balances rather than only today's (fortnight method) - can differ from the figure above if a balance moved a lot this year: estimated year-end interest: {amount}.",
     "mdFileName": "analytics",
     "mdOwnFundsRunway": "Runway on own funds",
-    "mdYearChange": "Change since the start of the year"
+    "mdYearChange": "Change since the start of the year",
+    "mdTwrLine": "Time-weighted return (TWR) since {since}: {cumulative}",
+    "mdTwrAnnualSuffix": " ({annual} / yr)",
+    "mdXirrLine": "Internal rate of return (XIRR): {rate} / yr",
+    "mdXirrIncompleteLine": "Internal rate of return (XIRR): not computed, flow history incomplete (flows found {flows}, amount invested {invested})",
+    "mdSameFlowsHeading": "With your flows on the same days, since {since}:",
+    "mdColCumulative": "Cumulative return",
+    "mdNetWorthBeforeTax": "Net worth before tax",
+    "mdDataAsOf": "Data recorded as of {when}",
+    "mdLiquidAvailable": "Cash (current and savings accounts)",
+    "mdYearChangeStart": "Year change measured from",
+    "mdYearChangeFromJanuary": "1 January",
+    "mdYearChangeFromMonth": "{month} (start of the history, not 1 January)",
+    "mdFinancialNetWorth": "Financial net worth (without vehicles)",
+    "mdGoalBasis": "Goal measured on"
   },
   "discretion": {
     "hide": "Hide amounts",

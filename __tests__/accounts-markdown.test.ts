@@ -28,7 +28,7 @@ import type {
  */
 
 const S: ExportStrings = {
-  title: "TITLE", cash: "CASH", investments: "INVEST", realEstate: "REALESTATE",
+  title: "TITLE", dataAsOf: (when) => `ASOF:${when}`, cash: "CASH", investments: "INVEST", realEstate: "REALESTATE",
   autos: "AUTOS", loans: "LOANS", balance: "BALANCE", delta: "DELTA", total: "TOTAL",
   gain: "GAIN", tax: "TAX", value: "VALUE", liability: "LIABILITY", equity: "EQUITY",
   purchasePrice: "PURCHASE", currentValue: "CURRENT", netValue: "NETVALUE",
@@ -298,5 +298,28 @@ describe("an English export is English throughout", () => {
     expect(row).toContain(`| ${F.quantity("12.5")} | ${fmt(9_876, 2)} |`);
     expect(F.quantity("12.5")).toBe("12,5");
     expect(row).toContain(`(${F.signedPct(23.45, 1)})`);
+  });
+});
+
+// v2.24: both exports print when their data was last recorded, so two files
+// can be checked against the same instant.
+describe("the data-as-of line", () => {
+  const plain = (md: string) => md.replaceAll(/[\u00a0\u202f]/g, " ");
+
+  it("comes right under the title, and only when there is an instant to name", () => {
+    const md = buildMarkdown([], [], [], [], [], S, "fr-FR", "2026-12-17T13:05:00.000Z");
+    const lines = plain(md).split("\n");
+    expect(lines[0]).toMatch(/^# TITLE - /);
+    expect(lines[2]).toMatch(/^> ASOF:17 décembre 2026 (à )?\d{2}:05$/);
+    expect(build()).not.toContain("ASOF");
+  });
+
+  it("is the very line the analytics export prints for the same instant", async () => {
+    const { buildMarkdown: buildAnalytics } = await import("@/lib/utils/analytics-markdown");
+    const asOf = "2026-12-17T13:05:00.000Z";
+    const accounts = buildMarkdown([], [], [], [], [], S, "fr-FR", asOf).split("\n")[2];
+    const strings = new Proxy({}, { get: (_t, p) => (p === "dataAsOf" ? (w: string) => `ASOF:${w}` : String(p)) });
+    const analytics = buildAnalytics({} as never, new Set(), strings as never, "fr-FR", asOf).split("\n")[2];
+    expect(analytics).toBe(accounts);
   });
 });

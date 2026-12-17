@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
 
   // The key owner's company shares count, as on their dashboard.
   const { result } = await computePortfolio({ accountIds, shareholderId: key.userId, intlLocale: localeToIntl("fr"), now: new Date() });
-  const { hasAccounts, netWorth, grossAssets, totalLiabilities, totalLatentTax, allocationRaw, delta30 } = result;
+  const { hasAccounts, netWorth, grossAssets, totalLiabilities, totalLatentTax, unsettledTaxDue, allocationRaw, delta30 } = result;
 
   return NextResponse.json({
     hasAccounts,
@@ -31,6 +31,8 @@ export async function GET(req: NextRequest) {
     grossAssetsCents: grossAssets.toString(),
     liabilitiesCents: totalLiabilities.toString(),
     latentTaxCents: totalLatentTax.toString(),
+    // v2.24, additive: tax owed on realised gains, already deducted from netWorthCents.
+    taxDueCents: unsettledTaxDue.toString(),
     allocationCents: allocationRaw,
     delta30d: delta30 ? { amountCents: delta30.amount, percent: delta30.percent } : null,
     asOf: new Date().toISOString(),

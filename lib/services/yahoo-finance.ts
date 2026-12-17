@@ -79,18 +79,16 @@ export async function fetchYFDividends(symbols: string[]): Promise<Record<string
 
 // Same unauthenticated chart endpoint as fetchYFDividendForSymbol, but reads
 // the OHLC close/timestamp arrays that endpoint also returns instead of
-// events.dividends - used to compute a benchmark index's own CAGR over an
-// arbitrary lookback window, the same snapshot-to-snapshot way investCAGR
-// is computed for the portfolio itself.
+// events.dividends - the reference indices the portfolio's own flows are run
+// through (lib/domain/investment-returns.ts, simulateIndex).
 export async function fetchYFPriceHistory(symbol: string): Promise<PricePoint[]> {
   try {
     const res = await fetchExternal(
-      // "max" rather than a fixed window - investCAGRWeightedYears (the
-      // lookback this feeds) can exceed 10 years for a long-held PEA, and
-      // clipping the fetch would silently understate an index's CAGR (see
-      // priceAt/computeIndexCAGR in lib/analytics.ts for the other half of
-      // that fix).
-      `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1mo&range=max`,
+      // Daily closes, so each flow buys the index at its own day's price.
+      // Ten years covers any balance history this app has recorded; a
+      // window that starts earlier gets no index figure rather than a
+      // wrong one (simulateIndex).
+      `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=10y`,
       {
         headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
         next: { revalidate: 3600 },

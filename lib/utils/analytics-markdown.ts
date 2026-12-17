@@ -6,8 +6,8 @@
  * Those types moved to lib/domain/analytics-export.ts, which returns them -
  * lib/ was importing them back out of a component, the wrong way round.
  */
-import { exportFormat, nameMentions, type ExportFormat } from "@/lib/utils/markdown-export";
-import type { AnalyticsExportData } from "@/lib/domain/analytics-export";
+import { dataAsOfLines, exportFormat, nameMentions, type ExportFormat } from "@/lib/utils/markdown-export";
+import type { AnalyticsExportData, SimulatedIndexExport } from "@/lib/domain/analytics-export";
 
 // ── Sections ──────────────────────────────────────────────────────────────────
 
@@ -38,10 +38,14 @@ export interface AnalyticsExportStrings {
   financing: string;
   history: string;
   netWorthAfterTax: string;
+  /** v2.24: the before-tax row was labelled plain "net worth", next to the after-tax one. */
+  netWorthBeforeTax: string;
   netWorth: string;
   gross: string;
   debts: string;
   taxes: string;
+  /** v2.24 row: tax owed on realised gains, not settled yet. */
+  taxDue: string;
   investedRate: string;
   savingsRate: string;
   salary: string;
@@ -101,6 +105,13 @@ export interface AnalyticsExportStrings {
     cagr: string;
   }) => string;
   cagrSuffix: (cagr: string) => string;
+  gainsBreakdownLine: (params: {
+    latent: string;
+    realized: string;
+    realizedYear: string;
+    year: number;
+    heldCost: string;
+  }) => string;
   passiveLine: (params: {
     annual: string;
     monthly: string;
@@ -110,6 +121,20 @@ export interface AnalyticsExportStrings {
   passiveMissingRates: (params: { count: number }) => string;
   passiveWeightedRate: (params: { rate: string }) => string;
   passiveYearEndEstimate: (params: { amount: string }) => string;
+  // v2.24 - TWR, XIRR and the indices fed the same flows: new lines only.
+  twrLine: (params: { since: string; cumulative: string }) => string;
+  twrAnnualSuffix: (annual: string) => string;
+  xirrLine: (rate: string) => string;
+  xirrIncompleteLine: (params: { flows: string; invested: string }) => string;
+  sameFlowsHeading: (since: string) => string;
+  colCumulative: string;
+  dataAsOf: (when: string) => string;
+  liquidAvailable: string;
+  yearChangeStart: string;
+  financialNetWorth: string;
+  goalBasis: string;
+  yearChangeFromJanuary: string;
+  yearChangeFromMonth: (month: string) => string;
 }
 
 // ── Markdown generation ───────────────────────────────────────────────────────
@@ -128,6 +153,16 @@ export interface AnalyticsExportStrings {
 
 type Renderer = (data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat) => string[];
 
+/**
+ * Where the year's change is measured from (v2.24), as the page's card says
+ * it: the 1 January when there is history before the year, otherwise the
+ * first month there is.
+ */
+function yearChangeStartLabel(startMonth: string, year: number, s: AnalyticsExportStrings, f: ExportFormat): string {
+  const [y, m] = startMonth.split("-").map(Number);
+  return y < year ? s.yearChangeFromJanuary : s.yearChangeFromMonth(f.monthYear(new Date(Date.UTC(y, m - 1, 1))));
+}
+
 function summaryCashFlowRows(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
   const rows: string[] = [];
   if (data.savingsRate !== null) {
@@ -143,6 +178,7 @@ function summaryCashFlowRows(data: AnalyticsExportData, s: AnalyticsExportString
   }
   if (data.yearChange) {
     rows.push(`| ${s.yearChange} | ${f.signedMoney(data.yearChange.endCents - data.yearChange.startCents)} |`);
+    rows.push(`| ${s.yearChangeStart} | ${yearChangeStartLabel(data.yearChange.startMonth, data.yearChangeYear, s, f)} |`);
   }
   if (data.runwayMonths !== null) {
     rows.push(`| ${s.runway} | ${Math.floor(data.runwayMonths)} ${s.months} |`);
@@ -150,6 +186,8 @@ function summaryCashFlowRows(data: AnalyticsExportData, s: AnalyticsExportString
       rows.push(`| ${s.ownFundsRunway} | ${Math.floor(data.ownFundsRunwayMonths)} ${s.months} (${f.signedMoney(-data.borrowedFundsHeldCents)}) |`);
     }
     rows.push(`| ${s.savingsAvailable} | ${f.money(data.savingsCents)} |`);
+    // v2.24: what the runway divides now, current accounts included.
+    rows.push(`| ${s.liquidAvailable} | ${f.money(data.liquidCents)} |`);
     rows.push(`| ${s.monthlyExpenses} | ${f.money(data.monthlyExpensesCents)} |`);
   }
   return rows;
@@ -159,6 +197,7 @@ function summaryGoalRows(data: AnalyticsExportData, s: AnalyticsExportStrings, f
   return data.goals.flatMap((goal) => {
     const rows = [`| ${s.goal} - ${goal.name} | ${s.goalFmt(f.money(goal.targetCents), f.pct(goal.pct))} |`];
     if (goal.remainingCents > 0) rows.push(`| ${s.goalRemaining} - ${goal.name} | ${f.money(goal.remainingCents)} |`);
+    if (goal.financial) rows.push(`| ${s.goalBasis} - ${goal.name} | ${s.financialNetWorth} |`);
     return rows;
   });
 }
@@ -168,8 +207,12 @@ const renderSummary: Renderer = (data, s, f) => {
   // explicitly when there is a deduction to speak of.
   const netLabel = data.hasTaxData ? s.netWorthAfterTax : s.netWorth;
   const taxRows = data.hasTaxData
-    ? [`| ${s.taxes} | ${f.money(data.totalLatentTax)} |`, `| ${s.netWorth} | ${f.money(data.netWorthBeforeTax)} |`]
+    ? [`| ${s.taxes} | ${f.money(data.totalLatentTax)} |`, `| ${s.netWorthBeforeTax} | ${f.money(data.netWorthBeforeTax)} |`]
     : [];
+  // Added after the existing rows, and only when there is something owed.
+  if (data.unsettledTaxDue > 0) taxRows.push(`| ${s.taxDue} | ${f.money(data.unsettledTaxDue)} |`);
+  // v2.24, added after them too, and only when there is a car to leave out.
+  if (data.financialNetWorth !== null) taxRows.push(`| ${s.financialNetWorth} | ${f.money(data.financialNetWorth)} |`);
   return [
     `## ${s.summary}`, "",
     `| ${s.indicator} | ${s.value} |`,
@@ -200,17 +243,50 @@ function labelWithSubtype(name: string, subtype: string | null): string {
   return subtype && !nameMentions(name, subtype) ? `${name} (${subtype})` : name;
 }
 
+/** Same line as ever; "invested" is the net money put in and the gross gain
+ *  includes what sales locked in, so value - invested = gross gain still holds. */
 function performanceSummaryLine(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string {
-  const netGain = data.investTotalGainCents - data.investTotalTaxCents;
+  const totalGain = data.investTotalGainCents + data.investTotalRealizedGainCents;
+  const netGain = totalGain - data.investTotalTaxCents;
   const cagrSuffix = data.investCAGR !== null ? s.cagrSuffix(f.signedPct(data.investCAGR, 1)) : "";
   return s.summaryLine({
-    invested: f.money(data.investTotalCostBasisCents),
+    invested: f.money(data.investTotalInvestedCents),
     value: f.money(data.investTotalValueCents),
-    gain: f.signedMoney(data.investTotalGainCents),
+    gain: f.signedMoney(totalGain),
     netGain: f.signedMoney(netGain),
     perf: f.signedPct(data.investReturnPct, 1),
     cagr: cagrSuffix,
   });
+}
+
+/** Only once something was sold: without a sale the gross gain is all latent,
+ *  and an export with nothing new to say stays exactly what it was. */
+function gainsBreakdown(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+  if (data.investTotalRealizedGainCents === 0) return [];
+  return [
+    s.gainsBreakdownLine({
+      latent: f.signedMoney(data.investTotalGainCents),
+      realized: f.signedMoney(data.investTotalRealizedGainCents),
+      realizedYear: f.signedMoney(data.investRealizedGainThisYearCents),
+      year: data.investRealizedYear,
+      heldCost: f.money(data.investTotalCostBasisCents),
+    }),
+  ];
+}
+
+/** TWR and XIRR, each only when there is one to give. */
+function returnsLines(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+  const { twr, xirr } = data.investReturns;
+  const lines: string[] = [];
+  if (twr) {
+    const annual = twr.annualizedPct === null ? "" : s.twrAnnualSuffix(f.signedPct(twr.annualizedPct, 1));
+    lines.push(s.twrLine({ since: f.shortDate(new Date(twr.since)), cumulative: f.signedPct(twr.cumulativePct, 1) }) + annual);
+  }
+  if (xirr.status === "ok") lines.push(s.xirrLine(f.signedPct(xirr.pct, 1)));
+  if (xirr.status === "incomplete") {
+    lines.push(s.xirrIncompleteLine({ flows: f.money(xirr.flowsCents), invested: f.money(xirr.investedCents) }));
+  }
+  return lines;
 }
 
 const renderPerformance: Renderer = (data, s, f) => {
@@ -225,6 +301,8 @@ const renderPerformance: Renderer = (data, s, f) => {
     ),
     "",
     performanceSummaryLine(data, s, f),
+    ...gainsBreakdown(data, s, f),
+    ...returnsLines(data, s, f),
     "",
   ];
 };
@@ -294,9 +372,31 @@ const renderRealIncome: Renderer = (data, s, f) => {
   ];
 };
 
+/** The indices fed the portfolio's own flows over the TWR's window. */
+function sameFlowsTable(data: AnalyticsExportData, s: AnalyticsExportStrings, f: ExportFormat): string[] {
+  const { twr, benchmarks, endValueCents } = data.investReturns;
+  if (twr === null || benchmarks === null) return [];
+  const indices: [string, SimulatedIndexExport | null][] = [
+    [s.msciWorld, benchmarks.msciWorld],
+    [s.sp500, benchmarks.sp500],
+    [s.cac40, benchmarks.cac40],
+  ];
+  const known = indices.filter((row): row is [string, SimulatedIndexExport] => row[1] !== null);
+  if (known.length === 0) return [];
+  return [
+    s.sameFlowsHeading(f.shortDate(new Date(twr.since))), "",
+    `| ${s.indicator} | ${s.colCumulative} | ${s.value} |`,
+    "|---|---|---|",
+    `| ${s.yourPortfolio} | **${f.signedPct(twr.cumulativePct, 1)}** | ${f.money(endValueCents)} |`,
+    ...known.map(([label, v]) => `| ${label} | ${f.signedPct(v.cumulativePct, 1)} | ${f.money(v.valueCents)} |`),
+    "",
+  ];
+}
+
 const renderBenchmark: Renderer = (data, s, f) => {
   const benchmark = data.benchmark;
-  if (benchmark === null) return [];
+  const sameFlows = sameFlowsTable(data, s, f);
+  if (benchmark === null) return sameFlows.length > 0 ? [`## ${s.benchmark}`, "", ...sameFlows] : [];
   const cagrCell = (v: number) => f.signedPct(v, 1);
   // An index with no history is left out rather than shown as 0%.
   const indices: [string, number | null][] = [
@@ -311,6 +411,7 @@ const renderBenchmark: Renderer = (data, s, f) => {
     `| ${s.yourPortfolio} | **${cagrCell(benchmark.investCAGR)}** |`,
     ...indices.filter(([, v]) => v !== null).map(([label, v]) => `| ${label} | ${cagrCell(v!)} |`),
     "",
+    ...sameFlows,
   ];
 };
 
@@ -394,11 +495,13 @@ export function buildMarkdown(
   data: AnalyticsExportData,
   sections: Set<Section>,
   s: AnalyticsExportStrings,
-  intlLocale: string
+  intlLocale: string,
+  /** ISO instant the data was last recorded (lib/services/data-as-of.ts). */
+  dataAsOf?: string | null
 ): string {
   const f = exportFormat(intlLocale);
   const body = (Object.keys(RENDERERS) as Section[])
     .filter((section) => sections.has(section))
     .flatMap((section) => RENDERERS[section](data, s, f));
-  return [`# ${s.title} - ${f.longDate(new Date())}`, "", ...body].join("\n");
+  return [`# ${s.title} - ${f.longDate(new Date())}`, "", ...dataAsOfLines(dataAsOf, s.dataAsOf, f), ...body].join("\n");
 }

@@ -48,7 +48,7 @@ export default async function CompanyPage({ params }: Readonly<{ params: Promise
   const isManager = role === "manager";
   const viewerAssociate = associates.find((a) => a.isViewer);
   const allocation: AllocationSlice[] = (
-    ["cash", "savings", "investments", "crypto", "realEstate", "auto"] as const
+    ["cash", "savings", "employeeSavings", "investments", "crypto", "realEstate", "auto"] as const
   ).map((key) => ({ name: tAlloc(key), value: result.allocationRaw[key], color: ALLOCATION_CATEGORY_COLORS[key] }));
   const accounts = result.institutions.flatMap((inst) =>
     inst.accounts.map((a) => ({ ...a, institution: inst.name })),

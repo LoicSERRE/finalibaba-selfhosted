@@ -24,11 +24,12 @@ type DataPoint = {
   realEstate: number;
   auto: number;
   companies: number;
+  employeeSavings: number;
 };
 
 // Same keys/order as app/page.tsx's allocationSlices - keeps the stacked
 // order and legend order matching the pie chart right next to it.
-const CATEGORIES = ["cash", "savings", "investments", "crypto", "realEstate", "auto", "companies"] as const;
+const CATEGORIES = ["cash", "savings", "employeeSavings", "investments", "crypto", "realEstate", "auto", "companies"] as const;
 
 function formatCurrency(cents: number) {
   return new Intl.NumberFormat("fr-FR", {

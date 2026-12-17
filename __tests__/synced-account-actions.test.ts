@@ -32,7 +32,7 @@ vi.mock("@/lib/auth-context", () => ({
   assertAccountWritable: vi.fn(async () => {}),
 }));
 
-import { setSyncedAccountType, stopSyncingAccount, deleteAccount } from "@/lib/actions/accounts";
+import { setManualAccountType, setSyncedAccountType, stopSyncingAccount, deleteAccount } from "@/lib/actions/accounts";
 import { resumeSyncingAccount } from "@/lib/actions/institutions";
 
 function form(fields: Record<string, string>): FormData {
@@ -170,5 +170,32 @@ describe("deleteAccount", () => {
   it("rejects a non-string id before any query (operator injection)", async () => {
     await expect(deleteAccount({ not: "x" } as unknown as string)).rejects.toThrow();
     expect(db.account.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+// v2.24: the way out of CHECKING for a manual company savings plan.
+describe("setManualAccountType", () => {
+  const manual = (type: string, syncId: string | null = null, gocardlessAccountId: string | null = null) =>
+    db.account.findUnique.mockResolvedValue({ type, syncId, gocardlessAccountId, currency: "EUR" });
+
+  it("turns a manual current account into a company savings plan", async () => {
+    manual("CHECKING");
+    await setManualAccountType(form({ id: "a1", type: "EMPLOYEE_SAVINGS" }));
+    expect(db.account.update).toHaveBeenCalledWith({ where: { id: "a1" }, data: { type: "EMPLOYEE_SAVINGS" } });
+  });
+
+  it("refuses a type outside the four balance kinds", async () => {
+    manual("CHECKING");
+    await expect(setManualAccountType(form({ id: "a1", type: "LOAN" }))).rejects.toThrow("Invalid account type.");
+    await expect(setManualAccountType(form({ id: "a1", type: "AUTOMOBILE" }))).rejects.toThrow("Invalid account type.");
+    expect(db.account.update).not.toHaveBeenCalled();
+  });
+
+  it("leaves synced, bank-linked and non-balance accounts alone", async () => {
+    for (const [type, syncId, gc] of [["CHECKING", "woob:i:x", null], ["SAVINGS", null, "gc-1"], ["AUTOMOBILE", null, null]] as const) {
+      manual(type, syncId, gc);
+      await expect(setManualAccountType(form({ id: "a1", type: "EMPLOYEE_SAVINGS" }))).rejects.toThrow("not eligible");
+    }
+    expect(db.account.update).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { computeDashboard } from "@/lib/domain/dashboard";
+import { loadTaxDue } from "@/lib/services/tax-due";
 import { buildCompanyShare, companyValueForRegime, stakeTimeline, type CompanyShare } from "@/lib/domain/company";
 
 /**
@@ -103,7 +104,10 @@ export async function computePortfolio(opts: {
     loadDashboardInput(opts.accountIds),
     opts.shareholderId ? loadCompanyShares(opts.shareholderId, opts.now) : Promise.resolve([]),
   ]);
-  const input = { ...data, companyShares };
+  // The tax owed on gains already realised is the person's debt, so only a
+  // person's portfolio carries it (a company's tax is in its own valuation).
+  const taxDue = opts.shareholderId ? await loadTaxDue(opts.shareholderId, data.accounts, opts.now) : null;
+  const input = { ...data, companyShares, unsettledTaxDueCents: taxDue?.unsettledCents };
   // The loaded rows ride along: a share link lists its holdings from them.
   return { input, result: computeDashboard({ ...input, intlLocale: opts.intlLocale, now: opts.now }) };
 }

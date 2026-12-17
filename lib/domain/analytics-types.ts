@@ -7,6 +7,9 @@ import type { CompanyShare } from "@/lib/domain/company";
 import type Decimal from "decimal.js";
 import type { TaxTreatment } from "@/app/generated/prisma/enums";
 import type { PricePoint, YFDividendInfo } from "@/lib/domain/analytics-market";
+import type { TaxYear } from "@/lib/domain/tax-due";
+import type { ExternalFlow } from "@/lib/domain/investment-flows";
+import type { PortfolioReturns } from "@/lib/domain/investment-returns";
 
 
 // ── Input ──────────────────────────────────────────────────────────────────────
@@ -38,6 +41,10 @@ export interface AnalyticsAccount {
    *  API routes, the share view) stays unchanged. */
   interestRateHistory?: { ratePct: number; until: Date }[];
   manualValueCents: bigint | null;
+  /** A car's yearly loss of value and when its value was typed (lib/domain/depreciation.ts).
+   *  Optional: a caller that leaves them out gets the typed value, as before v2.24. */
+  annualDepreciationPct?: number | null;
+  manualValueDate?: Date | null;
   liabilityCents: bigint | null;
   syncId: string | null;
   loanAmountCents: bigint | null;
@@ -82,11 +89,36 @@ export interface AnalyticsGoal {
   targetCents: bigint;
   targetDate: Date | null;
   accountId: string | null;
+  /** For a goal with no account: NET_WORTH (default) or FINANCIAL, without the cars (v2.24). */
+  basis?: string;
+}
+
+/** A recorded disposal (the Sale model): realised gain = proceeds - cost basis. */
+export interface AnalyticsSale {
+  accountId: string;
+  date: Date;
+  proceedsCents: bigint;
+  costBasisCents: bigint;
+  /** Crypto, for the tax owed (lib/domain/crypto-global-method.ts); optional. */
+  portfolioValueBeforeCents?: bigint | null;
+  portfolioCostBeforeCents?: bigint | null;
 }
 
 export interface AnalyticsInput {
   accounts: AnalyticsAccount[];
+  /** Every recorded sale of the accounts above, all years. Optional: a caller
+   *  that leaves it out (API routes, the share view) gets the figures it
+   *  always had, as if nothing had ever been sold. */
+  sales?: readonly AnalyticsSale[];
+  /** What decides the tax owed on those sales (lib/domain/tax-due.ts): the
+   *  profile's country and the years marked paid. Absent: no French rule, no
+   *  year marked paid. */
+  taxContext?: { country: string | null; paidYears: ReadonlySet<number> };
   allBalances: AnalyticsBalance[];
+  /** Money in and out of the INVESTMENT and CRYPTO accounts, from
+   *  externalInvestmentFlows(). Absent: no TWR beyond the balances alone,
+   *  no XIRR. */
+  investmentFlows?: readonly ExternalFlow[];
   settings: AnalyticsSettings;
   goals: AnalyticsGoal[];
   yfData: Record<string, YFDividendInfo>;
@@ -130,6 +162,8 @@ export interface GoalRow {
   targetDate: Date | null;
   accountId: string | null;
   accountName: string | null; // set only when accountId is set
+  /** FINANCIAL when the goal tracks the financial net worth (v2.24). */
+  basis: string;
   currentCents: bigint;
   pct: number;
   remaining: bigint;
@@ -141,10 +175,18 @@ export interface InvestPerfRow {
   institution: string;
   subtype: string | null;
   value: bigint;
+  /** Cost basis of the positions still held - what the latent gain is measured against. */
   costBasis: bigint;
+  /** Latent gain on the positions still held. */
   gain: bigint;
   tax: bigint;
   investmentStartDate: Date | null;
+  /** Gain locked in by this account's recorded sales, all years. */
+  realizedGain: bigint;
+  /** Cost basis of everything this account has sold. */
+  soldCostBasis: bigint;
+  /** (latent + realised gain) / (cost of everything bought, held or sold):
+   *  unaffected by selling, and by moving the proceeds to another account. */
   returnPct: number;
   gainNet: bigint;
   cagr: number | null;
@@ -238,9 +280,19 @@ export interface AnalyticsResult {
    *  (the KPI card's sub-line, the export breakdown, the projection's
    *  second curve) - never as a headline. */
   netWorthBeforeTax: bigint;
+  /** Net worth after tax without the cars (their value net of their own
+   *  liability): what is invested or saved, not what is driven (v2.24). */
+  financialNetWorth: bigint;
+  /** Whether there is a car to leave out: the figure is only worth showing then. */
+  hasVehicles: boolean;
   grossAssets: bigint;
   totalLiabilities: bigint;
   totalLatentTax: bigint;
+  /** Tax owed on realised gains and not settled yet, deducted from netWorth
+   *  like the latent tax (lib/domain/tax-due.ts). */
+  unsettledTaxDue: bigint;
+  /** Every tax year that has a sale on a taxable account. */
+  taxYears: TaxYear[];
   investedPct: number;
   hasTaxData: boolean;
   // v1.14 - gain-weighted blended tax rate (0-1 ratio) across every taxable
@@ -269,6 +321,8 @@ export interface AnalyticsResult {
   borrowedFundsHeldCents: bigint;
   monthlyExpensesCents: bigint;
   savingsCents: bigint; // allocation["savings"]
+  /** Current + savings accounts, meal vouchers excluded: what the runway divides (v2.24). */
+  liquidCents: bigint;
 
   // Goals (v1.14 - N independent goals, replacing the old single global
   // figure)
@@ -305,13 +359,26 @@ export interface AnalyticsResult {
   // Investment performance
   investPerfRows: InvestPerfRow[];
   investTotalCostBasis: bigint;
+  /** Net money put in: cost basis held minus every realised gain. A gain that
+   *  is sold and reinvested, in the same account or another one, is not new
+   *  money, so selling and reinvesting leaves this unchanged. */
+  investTotalInvested: bigint;
   investTotalValue: bigint;
+  /** Latent gain only (positions still held). */
   investTotalGain: bigint;
+  investTotalRealizedGain: bigint;
+  /** Realised gain of the calendar year of `now`, and that year. */
+  investRealizedGainThisYear: bigint;
+  investRealizedYear: number;
   investTotalTax: bigint;
   investTotalGainNet: bigint;
+  /** (latent + realised gain) / investTotalInvested; 0 when nothing net is invested. */
   investReturnPct: number;
+  /** Annualised TWR (investReturns.twr); null under a year of balance history. */
   investCAGR: number | null;
   investAllHaveDates: boolean;
+  /** TWR, XIRR and the indices run with the same flows (lib/domain/investment-returns.ts). */
+  investReturns: PortfolioReturns;
   taxRatePea: number;
   taxRateCto: number;
 
