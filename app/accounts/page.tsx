@@ -139,7 +139,7 @@ export default async function AccountsPage({
             realEstateAccounts={realEstateRows.map(toRealEstateExport)}
             automobileAccounts={automobileRows.map(toAutomobileExport)}
             loanAccounts={loanRows.map((r) => toLoanExport(r, intlLocale)).filter((r) => r !== null)}
-            dataAsOf={dataAsOf?.toISOString() ?? null}
+            dataAsOf={dataAsOf}
           />
           {/* immobilier/automobiles/credits have their own dedicated add
               dialog further down (with type-specific fields this generic

@@ -220,7 +220,7 @@ export default async function AnalyticsPage() {
           <h1 className="text-2xl font-semibold text-[var(--foreground)]">{t("title")}</h1>
           <p className="text-sm text-[var(--muted)] mt-1">{t("subtitle")}</p>
         </div>
-        <div className="shrink-0"><ExportAnalyticsButton data={analyticsExport} dataAsOf={dataAsOf?.toISOString() ?? null} /></div>
+        <div className="shrink-0"><ExportAnalyticsButton data={analyticsExport} dataAsOf={dataAsOf} /></div>
       </div>
 
       <KpiCards

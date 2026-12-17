@@ -37,6 +37,11 @@ export function formatCurrency(cents: number | bigint, decimals = 2): string {
   }).format(amount / 100);
 }
 
+/** A gain or a loss: formatCurrency with an explicit "+" when it is not negative. */
+export function formatSignedCurrency(cents: bigint, decimals = 2): string {
+  return `${cents >= BigInt(0) ? "+" : ""}${formatCurrency(cents, decimals)}`;
+}
+
 /**
  * An amount in a given currency (v2.18 - an account kept in another one).
  * Without `decimals`, the currency's own minor units decide (none for JPY).
