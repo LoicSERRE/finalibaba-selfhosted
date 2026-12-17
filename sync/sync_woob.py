@@ -31,6 +31,7 @@ from db import (
     legacy_composite_sync_id,
     mark_holdings_reported,
     mark_holdings_stale,
+    promote_account_to_employee_savings,
     promote_account_to_investment,
     promote_account_to_loan,
     record_balance,
@@ -515,6 +516,7 @@ def _sync_account(cur, institution_id, institution_name, account) -> dict | None
         account_type=account_type,
         institution_id=institution_id,
     )
+    promote_account_to_employee_savings(cur, account_db_id, account.label)
     loan = woob_loans.as_chosen(loan, user_account_type(cur, account_db_id))
     if loan is not None:
         # Stored as what is owed, negative, whatever sign the module uses.

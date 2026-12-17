@@ -45,6 +45,17 @@ def test_is_case_insensitive():
     assert infer_account_type("LIVRET A") == "SAVINGS"
 
 
+def test_recognizes_company_savings_plans_before_plain_savings():
+    # "Plan d'Épargne Entreprise" contains "épargne": a PEE is invested and
+    # locked, never a savings account (v2.24).
+    assert infer_account_type("PEE ACME CORP") == "EMPLOYEE_SAVINGS"
+    assert infer_account_type("Plan d'Épargne Entreprise") == "EMPLOYEE_SAVINGS"
+    assert infer_account_type("PERCO") == "EMPLOYEE_SAVINGS"
+    assert infer_account_type("PER Collectif PERECO") == "EMPLOYEE_SAVINGS"
+    assert infer_account_type("Épargne salariale") == "EMPLOYEE_SAVINGS"
+    assert infer_account_type("Livret d'épargne") == "SAVINGS"
+
+
 def test_defaults_to_checking_for_an_unrecognized_label():
     assert infer_account_type("Compte Courant") == "CHECKING"
 

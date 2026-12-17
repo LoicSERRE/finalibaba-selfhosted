@@ -11,6 +11,7 @@ import psycopg2.extras
 
 import fx
 from crypto_at_rest import decrypt_institution_row
+from disposals import record_disposals, snapshot_holdings
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,15 @@ def get_conn():
 # catch. Consolidated here as the single shared source both scripts import,
 # so the two lists can't silently diverge again the way they just did.
 ACCOUNT_TYPE_KEYWORDS = {
+    # Company savings plans first: "Plan d'épargne entreprise" also contains
+    # "épargne", and a PEE is invested and locked, not a savings account (v2.24).
+    "pee": "EMPLOYEE_SAVINGS",
+    "perco": "EMPLOYEE_SAVINGS",
+    "pereco": "EMPLOYEE_SAVINGS",
+    "épargne salariale": "EMPLOYEE_SAVINGS",
+    "epargne salariale": "EMPLOYEE_SAVINGS",
+    "épargne entreprise": "EMPLOYEE_SAVINGS",
+    "epargne entreprise": "EMPLOYEE_SAVINGS",
     "livret": "SAVINGS",
     "épargne": "SAVINGS",
     "ldd": "SAVINGS",
@@ -73,6 +83,7 @@ def replace_holdings(cur, account_db_id: str, holdings: list[dict]) -> int:
     Scoped to one account, and only ever called for a synced one, where the UI
     already hides manual holding edits.
     """
+    before = snapshot_holdings(cur, account_db_id)
     seen = []
     for h in holdings:
         upsert_holding(
@@ -91,6 +102,7 @@ def replace_holdings(cur, account_db_id: str, holdings: list[dict]) -> int:
             'DELETE FROM "Holding" WHERE "accountId" = %s AND ticker <> ALL(%s)',
             (account_db_id, seen),
         )
+        record_disposals(cur, account_db_id, before)
     return len(seen)
 
 
@@ -133,6 +145,23 @@ def promote_account_to_investment(cur, account_db_id: str) -> bool:
     """
     cur.execute(
         'UPDATE "Account" SET type = \'INVESTMENT\' WHERE id = %s AND type = \'CHECKING\' AND NOT "typeSetByUser"',
+        (account_db_id,),
+    )
+    return cur.rowcount > 0
+
+
+def promote_account_to_employee_savings(cur, account_db_id: str, label: str) -> bool:
+    """Retype a company savings plan the sync once filed as CHECKING (v2.24).
+
+    Accounts created before EMPLOYEE_SAVINGS existed got the CHECKING fallback
+    and upsert_account never rewrites a type. Same rule as the promotions
+    beside it: only from CHECKING and only when the user never picked a type,
+    so a guess is corrected and a decision is not.
+    """
+    if infer_account_type(label) != "EMPLOYEE_SAVINGS":
+        return False
+    cur.execute(
+        'UPDATE "Account" SET type = \'EMPLOYEE_SAVINGS\' WHERE id = %s AND type = \'CHECKING\' AND NOT "typeSetByUser"',
         (account_db_id,),
     )
     return cur.rowcount > 0

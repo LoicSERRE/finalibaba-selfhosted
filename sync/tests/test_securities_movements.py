@@ -21,6 +21,29 @@ def test_recognises_a_trade_from_trade_republics_own_event_type():
     assert is_securities_movement({"eventType": "SAVINGS_PLAN_EXECUTED"}, "whatever")
 
 
+def test_recognises_todays_event_types_whatever_the_labels_language():
+    """v2.24: the names a live timeline carries now were caught only by their
+    German label - a purchase labelled in French would have been spending."""
+    for event in (
+        "TRADING_TRADE_EXECUTED",
+        "TRADING_SAVINGSPLAN_EXECUTED",
+        "PEA_DEPOSIT_DEBIT",
+        "PEA_SAVINGS_PLAN_PAY_IN",
+        "SAVEBACK_AGGREGATE",
+        "PRIVATE_MARKET_FUND_TRADE_EXECUTED",
+        "DIVIDEND_REINVESTMENT_TRADE_EXECUTED",
+    ):
+        assert is_securities_movement({"eventType": event}, "Core MSCI World - Ordre d'achat"), event
+
+
+def test_recognises_the_next_rename_of_the_same_families():
+    for event in ("TRADING_ORDER_FILLED", "PEA_WITHDRAWAL", "CRYPTO_TRADE_EXECUTED", "SAVINGSPLAN_RUN", "SAVEBACK_PAYOUT"):
+        assert is_securities_movement({"eventType": event}, "x"), event
+    # Spending, transfers, interest and dividends stay out.
+    for event in ("CARD_TRANSACTION", "BANK_TRANSACTION_INCOMING", "BANK_TRANSACTION_OUTGOING", "INTEREST_PAYOUT", "CREDIT", "CARD_REFUND"):
+        assert not is_securities_movement({"eventType": event}, "Boulangerie"), event
+
+
 def test_recognises_a_trade_from_its_label_when_no_event_type_is_present():
     """The only signal rows already stored carry - eventType was never
     captured for them, and a re-sync will not revisit a syncId it knows."""

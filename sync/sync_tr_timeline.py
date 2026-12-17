@@ -92,7 +92,25 @@ _SECURITIES_EVENT_TYPES = frozenset({
     "SHAREBOOKING",
     "SHAREBOOKING_TRANSACTION",
     "TRADE_CORRECTED",
+    # The vocabulary a live account's timeline carries since 2025 (v2.24),
+    # captured from stored sourceEventType values: until then every one of
+    # these was caught only by its German label.
+    "TRADING_TRADE_EXECUTED",
+    "TRADING_SAVINGSPLAN_EXECUTED",
+    "TRADING_SAVINGSPLAN_EXECUTION_PENDING",
+    "PEA_DEPOSIT_DEBIT",
+    "PEA_SAVINGS_PLAN_PAY_IN",
+    "SAVEBACK_AGGREGATE",
+    "PRIVATE_MARKET_FUND_TRADE_EXECUTED",
+    "DIVIDEND_REINVESTMENT_TRADE_EXECUTED",
 })
+
+# The families those names belong to, for the next rename: a trade, a plan,
+# a saveback or money into the PEA, whatever the label's language. Card
+# payments (CARD_*), transfers (BANK_TRANSACTION_*), interest and dividends
+# match none of them.
+_SECURITIES_EVENT_PREFIXES = ("TRADING_", "PEA_")
+_SECURITIES_EVENT_MARKERS = ("TRADE_EXECUTED", "SAVINGSPLAN", "SAVINGS_PLAN", "SAVEBACK")
 
 _SECURITIES_LABEL_MARKERS = ("kauforder", "verkaufsorder", "sparplan", "saveback")
 
@@ -108,6 +126,8 @@ def is_securities_movement(item: dict, label: str) -> bool:
     """
     event_type = (item.get("eventType") or "").strip().upper()
     if event_type in _SECURITIES_EVENT_TYPES:
+        return True
+    if event_type.startswith(_SECURITIES_EVENT_PREFIXES) or any(m in event_type for m in _SECURITIES_EVENT_MARKERS):
         return True
 
     lowered = label.lower()
