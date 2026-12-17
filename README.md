@@ -19,7 +19,7 @@
 - **Recurring transactions** - auto-detected subscriptions and regular income, 90-day cash-flow projection, missed-payment alerts
 - **Income tracking** - record dividends and interest received as real events, separate from balance snapshots
 - **Multi-currency** - hold positions in USD, GBP, or CHF, converted to EUR automatically
-- **Analytics** - savings rate, survival runway, sector exposure, passive income, CAGR per account, benchmark comparison (MSCI World / S&P 500 / CAC 40), portfolio rebalancing suggestions
+- **Analytics** - savings rate, survival runway, sector exposure, passive income, time-weighted return and XIRR, benchmark comparison with the same deposits (MSCI World / S&P 500 / CAC 40), portfolio rebalancing suggestions
 - **Annual tax report** - realized gains, dividend income, and taxable events for the year, exportable
 - **CSV import & backup/restore** - bulk-import transactions/balance history for accounts without auto-sync; one-command database export and restore
 - **Automatic sync** (optional) - Trade Republic (18 EU countries, positions + full transaction history with real labels) · French and European banks via Woob · GoCardless PSD2 (2,200+ EU/UK banks, *for existing GoCardless credentials only - they closed new signups in July 2025*)
