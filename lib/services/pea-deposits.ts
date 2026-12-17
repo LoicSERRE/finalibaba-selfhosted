@@ -4,18 +4,20 @@ import { peaDeposits, type PeaDeposits } from "@/lib/domain/pea-deposits";
 /**
  * The pay-ins of one PEA (lib/domain/pea-deposits.ts), read from its own
  * ledger and from the accounts of its institution: a broker debits the PEA
- * pay-in on its cash account. An institution belongs to one user, so this
- * reads nothing of anyone else's. Null for any other account.
+ * pay-in on its cash account. `Institution` is a shared reference row (every
+ * user's Trade Republic accounts point at the same one), so the search is
+ * limited to the PEA owner's own accounts: anyone else's would leak into, or
+ * blur the attribution of, this ceiling. Null for any other account.
  */
 export async function loadPeaDeposits(accountId: string): Promise<PeaDeposits | null> {
   const pea = await prisma.account.findUnique({
     where: { id: accountId },
-    select: { id: true, type: true, investmentSubtype: true, institutionId: true },
+    select: { id: true, userId: true, type: true, investmentSubtype: true, institutionId: true },
   });
   if (!pea || pea.type !== "INVESTMENT" || pea.investmentSubtype !== "PEA") return null;
   const accounts = pea.institutionId
     ? await prisma.account.findMany({
-        where: { institutionId: pea.institutionId },
+        where: { institutionId: pea.institutionId, userId: pea.userId },
         select: { id: true, type: true, investmentSubtype: true, institutionId: true },
       })
     : [pea];

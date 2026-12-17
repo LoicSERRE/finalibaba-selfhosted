@@ -4,10 +4,10 @@ import type { FlowTransaction } from "@/lib/domain/investment-flows";
 
 const day = (iso: string) => new Date(`${iso}T12:00:00.000Z`);
 const accounts: ReviewAccount[] = [
-  { id: "cash", name: "Espèces", type: "CHECKING", investmentSubtype: null, institutionId: "broker" },
-  { id: "cto", name: "CTO", type: "INVESTMENT", investmentSubtype: "CTO", institutionId: "broker" },
-  { id: "pea", name: "PEA", type: "INVESTMENT", investmentSubtype: "PEA", institutionId: "broker" },
-  { id: "bank", name: "Courant", type: "CHECKING", investmentSubtype: null, institutionId: "bank" },
+  { id: "cash", name: "Espèces", type: "CHECKING", investmentSubtype: null, institutionId: "broker", userId: "u" },
+  { id: "cto", name: "CTO", type: "INVESTMENT", investmentSubtype: "CTO", institutionId: "broker", userId: "u" },
+  { id: "pea", name: "PEA", type: "INVESTMENT", investmentSubtype: "PEA", institutionId: "broker", userId: "u" },
+  { id: "bank", name: "Courant", type: "CHECKING", investmentSubtype: null, institutionId: "bank", userId: "u" },
 ];
 function tx(id: string, over: Partial<FlowTransaction>): FlowTransaction {
   return {
@@ -35,6 +35,15 @@ describe("reviewFlows", () => {
     expect(reviewFlows([oldSale], accounts, waiting)).toEqual([]);
     const tooFar = [{ accountId: "cto", date: day("2026-04-04"), transactionId: null, estimated: true }];
     expect(reviewFlows([oldSale], accounts, tooFar)).toHaveLength(1);
+  });
+
+  it("keeps to the credited user's accounts at a broker other users share", () => {
+    const other: ReviewAccount = { id: "cto-2", name: "CTO", type: "INVESTMENT", investmentSubtype: "CTO", institutionId: "broker", userId: "v" };
+    const [sale] = reviewFlows([oldSale], [...accounts, other], []);
+    expect(sale.type === "SALE" && sale.candidates.map((c) => c.id)).toEqual(["cto", "pea"]);
+    // Nor can that user's synced sale claim this user's credit.
+    const theirs = [{ accountId: "cto-2", date: day("2026-03-04"), transactionId: null, estimated: true }];
+    expect(reviewFlows([oldSale], [...accounts, other], theirs)).toHaveLength(1);
   });
 
   it("does not ask again about a row the user already answered", () => {
