@@ -9,6 +9,9 @@ import { ExportTaxReportButton } from "@/components/shared/export-tax-report-but
 import type { TaxReportExportData } from "@/lib/domain/tax-report-export";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { getAccountTaxRate } from "@/lib/domain/tax";
+import { isTaxedOnSale } from "@/lib/domain/tax-due";
+import { loadTaxDue } from "@/lib/services/tax-due";
+import { TaxYearPaidButton } from "@/components/tax-report/tax-year-paid-button";
 import { formatCurrency, localeToIntl } from "@/lib/utils/format";
 import { getTranslations, getLocale } from "next-intl/server";
 import { ScrollRegion } from "@/components/ui/scroll-region";
@@ -33,7 +36,7 @@ export default async function TaxReportPage({
   const [sales, incomeEvents] = await Promise.all([
     prisma.sale.findMany({
       where: { accountId: { in: accountIds }, date: { gte: startOfYear, lt: startOfNextYear } },
-      include: { account: { select: { name: true, taxTreatment: true, taxRatePct: true } } },
+      include: { account: { select: { name: true, taxTreatment: true, taxRatePct: true, investmentSubtype: true } } },
       orderBy: { date: "desc" },
     }),
     prisma.incomeEvent.findMany({
@@ -45,7 +48,8 @@ export default async function TaxReportPage({
 
   const salesWithGain = sales.map((s) => {
     const gainCents = s.proceedsCents - s.costBasisCents;
-    const rate = getAccountTaxRate(s.account);
+    // A sale inside a PEA is not taxed when made, whatever the account's rate.
+    const rate = isTaxedOnSale(s.account) ? getAccountTaxRate(s.account) : 0;
     // Per-row reference figure only (as if this were the year's only sale) -
     // the actual estimated tax due (totalGainTaxCents below) nets gains and
     // losses per account first, same convention as the account-detail page's
@@ -55,21 +59,17 @@ export default async function TaxReportPage({
   });
   const totalRealizedGainCents = salesWithGain.reduce((sum, s) => sum + s.gainCents, BigInt(0));
 
-  // Net gains/losses per account for the year before taxing - taxing each
-  // sale independently (summing per-row taxCents) would overstate tax due
-  // whenever an account has both a gain and a loss sale in the same year.
-  const netGainByAccount = new Map<string, { gainCents: bigint; rate: number | null }>();
-  for (const s of salesWithGain) {
-    const rate = getAccountTaxRate(s.account);
-    const prev = netGainByAccount.get(s.accountId) ?? { gainCents: BigInt(0), rate };
-    netGainByAccount.set(s.accountId, { gainCents: prev.gainCents + s.gainCents, rate });
-  }
-  let totalGainTaxCents = BigInt(0);
-  for (const { gainCents, rate } of netGainByAccount.values()) {
-    if (rate !== null && gainCents > BigInt(0)) {
-      totalGainTaxCents += BigInt(Math.round(Number(gainCents) * rate));
-    }
-  }
+  // The year's tax on gains, by the same rules as the net worth deduction
+  // (lib/domain/tax-due.ts): gains and losses netted, earlier French losses
+  // carried in, sales inside a PEA left out. It reads every year's sales,
+  // since a loss of an earlier year can offset this one.
+  const taxedAccounts = await prisma.account.findMany({
+    where: { id: { in: accountIds } },
+    select: { id: true, type: true, investmentSubtype: true, taxTreatment: true, taxRatePct: true },
+  });
+  const taxDue = await loadTaxDue(viewer.id, taxedAccounts, now);
+  const taxYear = taxDue.years.find((y) => y.year === year) ?? null;
+  const totalGainTaxCents = taxYear?.taxCents ?? BigInt(0);
 
   const netIncomeCents = (e: { amountCents: bigint; taxWithheldCents: bigint | null }) =>
     e.amountCents - (e.taxWithheldCents ?? BigInt(0));
@@ -86,12 +86,18 @@ export default async function TaxReportPage({
     year,
     totalRealizedGainCents: Number(totalRealizedGainCents),
     totalGainTaxCents: Number(totalGainTaxCents),
+    taxDueDate: taxYear?.dueDate ? taxYear.dueDate.toISOString().slice(0, 10) : null,
+    lossUsedCents: Number(taxYear?.lossUsedCents ?? BigInt(0)),
+    cryptoExempt: taxYear?.cryptoExempt ?? false,
+    cryptoApproximate: taxYear?.cryptoApproximate ?? false,
     totalDividendsGrossCents: Number(totalDividendsGrossCents),
     totalDividendsNetCents: Number(totalDividendsNetCents),
     totalInterestGrossCents: Number(totalInterestGrossCents),
     totalInterestNetCents: Number(totalInterestNetCents),
     sales: salesWithGain.map((s) => ({
       ticker: s.ticker,
+      name: s.name,
+      estimated: s.estimated,
       accountName: s.account.name,
       date: s.date.toISOString().slice(0, 10),
       proceedsCents: Number(s.proceedsCents),
@@ -168,6 +174,28 @@ export default async function TaxReportPage({
                 <p className="text-lg font-semibold tabular-nums text-[var(--positive)] amount">{formatCurrency(totalInterestNetCents, 0)}</p>
               </div>
             </div>
+            {taxYear && (taxYear.taxCents > BigInt(0) || taxYear.lossUsedCents > BigInt(0) || taxYear.cryptoExempt || taxYear.cryptoApproximate) && (
+              <div className="mt-4 pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 text-xs text-[var(--muted)]">
+                  {taxYear.taxCents > BigInt(0) && taxYear.dueDate && (
+                    <p>
+                      {t("taxDueBy", {
+                        date: new Intl.DateTimeFormat(intlLocale, { month: "long", year: "numeric", timeZone: "UTC" }).format(taxYear.dueDate),
+                      })}
+                    </p>
+                  )}
+                  {taxYear.lossUsedCents > BigInt(0) && (
+                    <p className="amount">{t("lossUsed")} -{formatCurrency(taxYear.lossUsedCents, 0)}</p>
+                  )}
+                  {taxYear.cryptoExempt && <p>{t("cryptoExempt")}</p>}
+                  {taxYear.cryptoApproximate && !taxYear.cryptoExempt && <p>{t("cryptoApproximate")}</p>}
+                  {taxYear.hasUnratedGain && <p className="text-[var(--negative)]">{t("unratedGain")}</p>}
+                </div>
+                {taxYear.taxCents > BigInt(0) && (
+                  <TaxYearPaidButton year={year} paid={taxYear.settled} pastDue={!!taxYear.dueDate && now > taxYear.dueDate} />
+                )}
+              </div>
+            )}
             <p className="text-xs text-[var(--muted)] mt-4 flex items-center gap-1">
               {t("disclaimerShort")}
               <InfoTooltip>{t("disclaimer")}</InfoTooltip>
@@ -196,7 +224,10 @@ export default async function TaxReportPage({
                         <td className="px-4 py-3 text-[var(--muted)] tabular-nums whitespace-nowrap text-xs">
                           {new Intl.DateTimeFormat(intlLocale, { day: "numeric", month: "short", year: "numeric" }).format(s.date)}
                         </td>
-                        <td className="px-4 py-3 text-[var(--foreground)] font-medium">{s.ticker}</td>
+                        <td className="px-4 py-3 text-[var(--foreground)] font-medium">
+                          {s.name ?? s.ticker}
+                          {s.estimated && <span className="ml-1.5 text-xs font-normal text-[var(--muted)]">({t("estimated")})</span>}
+                        </td>
                         <td className="px-4 py-3 text-[var(--muted)]">{s.account.name}</td>
                         <td className="px-4 py-3 tabular-nums amount">{formatCurrency(s.proceedsCents)}</td>
                         <td className="px-4 py-3 tabular-nums amount">{formatCurrency(s.costBasisCents)}</td>

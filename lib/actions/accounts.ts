@@ -13,7 +13,8 @@ import { balanceColumns, isBaseCurrency, parseAccountCurrency } from "@/lib/doma
 import { rateToBaseOn } from "@/lib/services/exchange-rate";
 import { setBalanceSigns } from "@/lib/services/loan-balances";
 import { atNoonUtc } from "@/lib/domain/manual-entries";
-import { canPickSyncedType, isSyncedAccountType } from "@/lib/domain/synced-account-type";
+import { canPickSyncedType, isManualBalanceType, isSyncedAccountType } from "@/lib/domain/synced-account-type";
+import { assertManualAccountEligible } from "@/lib/actions/manual-account-guard";
 import { woobNativeId } from "@/lib/domain/sync-ids";
 
 const TAX_TREATMENTS = new Set(Object.values(TaxTreatment));
@@ -244,6 +245,21 @@ export async function renameAccount(formData: FormData) {
  * owed, negative (the sync's own convention), so crossing that line flips
  * them, and liabilityCents - what net worth subtracts - follows.
  */
+/**
+ * A manual balance account's type (v2.24): checking, savings, meal vouchers
+ * or a company savings plan. assertManualAccountEligible checks it is the
+ * user's, manual and one of those four already, so neither a synced account
+ * nor a car or a loan can be turned into one.
+ */
+export async function setManualAccountType(formData: FormData) {
+  const id = formData.get("id") as string;
+  const type = formData.get("type");
+  if (!isManualBalanceType(type)) throw new Error("Invalid account type.");
+  await assertManualAccountEligible(id);
+  await prisma.account.update({ where: { id }, data: { type } });
+  revalidateAll(id);
+}
+
 export async function setSyncedAccountType(formData: FormData) {
   const id = formData.get("id") as string;
   const type = formData.get("type");
@@ -365,13 +381,20 @@ export async function updateAutomobileAccount(formData: FormData) {
   const valueCents = parseCents(formData.get("value") as string);
   const liabilityCents = parseCents(formData.get("liability") as string);
   const insuranceMonthlyCents = parseOptionalCents(formData.get("insuranceMonthly"));
+  // Percent a year in the form, 0-1 stored; empty = no depreciation (v2.24).
+  const annualDepreciationPct = parseTaxRatePct(formData.get("annualDepreciation")) ?? null;
 
   const viewer = await getViewer();
   await assertAccountWritable(viewer.id, id);
+  const before = await prisma.account.findUnique({ where: { id }, select: { manualValueCents: true, manualValueDate: true } });
   await prisma.account.update({
     where: { id },
     data: {
       manualValueCents: valueCents,
+      // Depreciation runs from when the value was typed: a new value restarts
+      // it, re-saving the same one does not (lib/domain/depreciation.ts).
+      manualValueDate: before?.manualValueCents === valueCents && before.manualValueDate ? before.manualValueDate : new Date(),
+      annualDepreciationPct: annualDepreciationPct && annualDepreciationPct > 0 ? annualDepreciationPct : null,
       liabilityCents,
       insuranceMonthlyCents,
     },

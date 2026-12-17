@@ -5,6 +5,7 @@
  * free of.
  */
 import type { AnalyticsResult } from "@/lib/domain/analytics-types";
+import type { PortfolioReturns, SimulatedIndex } from "@/lib/domain/investment-returns";
 
 // ── Serialized types (no BigInt) ──────────────────────────────────────────────
 
@@ -52,6 +53,18 @@ export type BenchmarkExport = {
   cac40: number | null;
 };
 
+/** investReturns, in plain numbers (lib/domain/investment-returns.ts). */
+export type SimulatedIndexExport = { cumulativePct: number; annualizedPct: number | null; valueCents: number };
+export type InvestReturnsExport = {
+  twr: { since: string; days: number; cumulativePct: number; annualizedPct: number | null } | null;
+  xirr:
+    | { status: "ok"; pct: number }
+    | { status: "incomplete"; flowsCents: number; investedCents: number }
+    | { status: "none" };
+  endValueCents: number;
+  benchmarks: { msciWorld: SimulatedIndexExport | null; sp500: SimulatedIndexExport | null; cac40: SimulatedIndexExport | null } | null;
+};
+
 export type TopAssetRowExport = {
   name: string;
   institution: string;
@@ -76,9 +89,13 @@ export type DebtAccountRowExport = {
 export type AnalyticsExportData = {
   netWorth: number;
   netWorthBeforeTax: number;
+  /** v2.24: net worth after tax without the cars; null when there is none. */
+  financialNetWorth: number | null;
   grossAssets: number;
   totalLiabilities: number;
   totalLatentTax: number;
+  /** v2.24: tax owed on realised gains, not settled yet, already out of netWorth. */
+  unsettledTaxDue: number;
   investedPct: number;
   hasTaxData: boolean;
   savingsRate: number | null;
@@ -90,14 +107,23 @@ export type AnalyticsExportData = {
   borrowedFundsHeldCents: number;
   /** v2.20: net worth since the start of the year, null without the history. */
   yearChange: { startMonth: string; startCents: number; endCents: number } | null;
+  /** The year yearChange is about: `now`'s, so a start month before it means 1 January. */
+  yearChangeYear: number;
   savingsCents: number;
+  liquidCents: number;
   monthlyExpensesCents: number;
-  goals: { name: string; targetCents: number; pct: number; remainingCents: number }[];
+  goals: { name: string; targetCents: number; pct: number; remainingCents: number; financial?: boolean }[];
   allocationSlices: AllocationSliceExport[];
   investPerfRows: InvestPerfRowExport[];
   investTotalValueCents: number;
   investTotalCostBasisCents: number;
+  /** Net money put in (cost basis held - realised gains), see AnalyticsResult. */
+  investTotalInvestedCents: number;
+  /** Latent gain only. */
   investTotalGainCents: number;
+  investTotalRealizedGainCents: number;
+  investRealizedGainThisYearCents: number;
+  investRealizedYear: number;
   investTotalTaxCents: number;
   investReturnPct: number;
   investCAGR: number | null;
@@ -118,6 +144,8 @@ export type AnalyticsExportData = {
   realYtdPassiveNetCents: number;
   // Benchmark comparison (null when investCAGR itself is null)
   benchmark: BenchmarkExport | null;
+  /** TWR, XIRR and the indices run with the same flows (v2.24). */
+  investReturns: InvestReturnsExport;
   // Allocation radar
   garantisCents: number;
   risquesCents: number;
@@ -144,9 +172,11 @@ export function buildAnalyticsExport(
   return {
     netWorth: Number(result.netWorth),
     netWorthBeforeTax: Number(result.netWorthBeforeTax),
+    financialNetWorth: result.hasVehicles ? Number(result.financialNetWorth) : null,
     grossAssets: Number(result.grossAssets),
     totalLiabilities: Number(result.totalLiabilities),
     totalLatentTax: Number(result.totalLatentTax),
+    unsettledTaxDue: Number(result.unsettledTaxDue),
     investedPct: result.investedPct,
     hasTaxData: result.hasTaxData,
     savingsRate: result.savingsRate ?? null,
@@ -157,13 +187,16 @@ export function buildAnalyticsExport(
     ownFundsRunwayMonths: result.ownFundsRunwayMonths ?? null,
     borrowedFundsHeldCents: Number(result.borrowedFundsHeldCents),
     yearChange: result.yearChange,
+    yearChangeYear: result.investRealizedYear,
     savingsCents: Number(result.savingsCents),
+    liquidCents: Number(result.liquidCents),
     monthlyExpensesCents: Number(result.monthlyExpensesCents),
     goals: result.goals.map((g) => ({
       name: g.name,
       targetCents: Number(g.targetCents),
       pct: g.pct,
       remainingCents: Number(g.remaining),
+      financial: g.basis === "FINANCIAL",
     })),
     allocationSlices: result.allocationSlices.map((s) => ({
       name: allocationLabels[s.key] ?? s.key,
@@ -182,7 +215,11 @@ export function buildAnalyticsExport(
     })),
     investTotalValueCents: Number(result.investTotalValue),
     investTotalCostBasisCents: Number(result.investTotalCostBasis),
+    investTotalInvestedCents: Number(result.investTotalInvested),
     investTotalGainCents: Number(result.investTotalGain),
+    investTotalRealizedGainCents: Number(result.investTotalRealizedGain),
+    investRealizedGainThisYearCents: Number(result.investRealizedGainThisYear),
+    investRealizedYear: result.investRealizedYear,
     investTotalTaxCents: Number(result.investTotalTax),
     investReturnPct: result.investReturnPct,
     investCAGR: result.investCAGR ?? null,
@@ -224,6 +261,7 @@ export function buildAnalyticsExport(
             cac40: result.benchmarkCAGRs.cac40,
           }
         : null,
+    investReturns: exportReturns(result.investReturns),
     garantisCents: Number(result.garantis),
     risquesCents: Number(result.risques),
     garantisPct: result.garantisPct,
@@ -247,5 +285,23 @@ export function buildAnalyticsExport(
       ltv: a.ltv,
     })),
     debtRatio: result.debtRatio,
+  };
+}
+
+function exportIndex(index: SimulatedIndex | null): SimulatedIndexExport | null {
+  return index && { cumulativePct: index.cumulativePct, annualizedPct: index.annualizedPct, valueCents: Number(index.valueCents) };
+}
+
+function exportReturns(r: PortfolioReturns): InvestReturnsExport {
+  const x = r.xirr;
+  return {
+    twr: r.twr && { since: r.twr.since.toISOString(), days: r.twr.days, cumulativePct: r.twr.cumulativePct, annualizedPct: r.twr.annualizedPct },
+    xirr: x.status === "incomplete" ? { status: x.status, flowsCents: Number(x.flowsCents), investedCents: Number(x.investedCents) } : x,
+    endValueCents: Number(r.endValueCents),
+    benchmarks: r.benchmarks && {
+      msciWorld: exportIndex(r.benchmarks.msciWorld),
+      sp500: exportIndex(r.benchmarks.sp500),
+      cac40: exportIndex(r.benchmarks.cac40),
+    },
   };
 }

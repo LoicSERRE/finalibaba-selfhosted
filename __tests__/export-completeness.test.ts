@@ -153,6 +153,7 @@ describe("analytics export completeness", () => {
     });
 
     const allowlist: Record<string, string> = {
+      taxYears: "year-by-year detail of the tax on gains: the tax report export carries it, the analytics summary carries the total (unsettledTaxDue)",
       hasData: "empty-state render gate, not a data point",
       hasSalary: "render gate - export shows salaryNetCents directly instead",
       hasDeclaredSavings: "render gate - export shows monthlySavedCents/momDeltaCents directly instead",

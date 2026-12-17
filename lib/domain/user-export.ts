@@ -105,6 +105,9 @@ export type AccountExport = {
   /** The company this account belongs to (see `companies`), null for a personal one. */
   companyRef: string | null;
   manualValueCents: string | null;
+  /** When manualValueCents was typed in, and the yearly loss of value from then (v2.24). */
+  manualValueDate: string | null;
+  annualDepreciationPct: number | null;
   liabilityCents: string | null;
   purchasePriceCents: string | null;
   /** A company building's net book value, under corporate tax (v2.23). */
@@ -131,6 +134,9 @@ export type AccountExport = {
   holdings: HoldingExport[];
   sales: {
     ticker: string;
+    name: string | null;
+    source: string;
+    estimated: boolean;
     quantity: string;
     proceedsCents: string;
     costBasisCents: string;
@@ -244,6 +250,8 @@ export type UserExport = {
     targetCents: string;
     targetDate: string | null;
     accountRef: string | null;
+    /** NET_WORTH or FINANCIAL (without the cars), v2.24. */
+    basis: string;
   }[];
   alertRules: {
     kind: string;
@@ -365,6 +373,8 @@ export function buildUserExport(input: UserExportInput): UserExport {
       institutionRef: (a.institutionId as string) ?? null,
       companyRef: (a.companyId as string) ?? null,
       manualValueCents: cents(a.manualValueCents as bigint),
+      manualValueDate: iso(a.manualValueDate as Date),
+      annualDepreciationPct: (a.annualDepreciationPct as number) ?? null,
       liabilityCents: cents(a.liabilityCents as bigint),
       purchasePriceCents: cents(a.purchasePriceCents as bigint),
       bookValueCents: cents(a.bookValueCents as bigint),
@@ -413,6 +423,9 @@ export function buildUserExport(input: UserExportInput): UserExport {
       holdings,
       sales: ((a.sales as Row[]) ?? []).map((s) => ({
         ticker: s.ticker as string,
+        name: (s.name as string) ?? null,
+        source: s.source as string,
+        estimated: Boolean(s.estimated),
         quantity: String(s.quantity),
         proceedsCents: cents(s.proceedsCents as bigint)!,
         costBasisCents: cents(s.costBasisCents as bigint)!,
@@ -473,6 +486,7 @@ export function buildUserExport(input: UserExportInput): UserExport {
       targetCents: cents(g.targetCents as bigint)!,
       targetDate: iso(g.targetDate as Date),
       accountRef: (g.accountId as string) ?? null,
+      basis: (g.basis as string) ?? "NET_WORTH",
     })),
     alertRules: input.alertRules.map((r) => ({
       kind: r.kind as string,

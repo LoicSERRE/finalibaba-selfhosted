@@ -43,6 +43,8 @@ export const ALLOCATION_CATEGORY_COLORS: Record<string, string> = {
   crypto: "#f59e0b",
   realEstate: "#a1665e",
   auto: "#ec4899",
+  // Company savings plans (PEE, PERCO): invested and locked, v2.24.
+  employeeSavings: "#8b5cf6",
   // Shares of companies (SCI...): what the person owns is parts, not the
   // company's buildings or cash, so it is its own bucket.
   companies: "#0ea5e9",

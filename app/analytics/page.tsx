@@ -3,6 +3,9 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db/prisma";
 import { getViewContext } from "@/lib/auth-context";
 import { loadCompanyShares } from "@/lib/services/net-worth";
+import { loadTaxContext } from "@/lib/services/tax-due";
+import { loadDataAsOf } from "@/lib/services/data-as-of";
+import { externalInvestmentFlows } from "@/lib/domain/investment-flows";
 import { localeToIntl } from "@/lib/utils/format";
 import { FR_PFU_TOTAL_RATE, FR_SOCIAL_LEVIES_RATE } from "@/lib/domain/tax-locale";
 import { AnalyticsEmptyState } from "@/components/analytics/analytics-empty-state";
@@ -67,7 +70,7 @@ export default async function AnalyticsPage() {
 
   const { ownerId, accountIds, readOnly, companyId } = await getViewContext();
 
-  const [accounts, allBalances, settings, goals, yfData, incomeEventsYtd, msciWorldHistory, sp500History, cac40History, yearTotals] = await Promise.all([
+  const [accounts, allBalances, settings, goals, yfData, incomeEventsYtd, msciWorldHistory, sp500History, cac40History, yearTotals, sales, flowRows] = await Promise.all([
     prisma.account.findMany({
       where: { id: { in: accountIds } },
       include: {
@@ -109,13 +112,38 @@ export default async function AnalyticsPage() {
     prisma.category
       .findMany({ where: { userId: ownerId }, select: { id: true, kind: true } })
       .then((categories) => loadPeriodLedger(accountIds, startOfYear, startOfNextYear, categories)),
+    // Every recorded sale, all years: the realised gain, and the net amount
+    // invested, both need the whole history, not this year's.
+    prisma.sale.findMany({
+      where: { accountId: { in: accountIds } },
+      select: { accountId: true, date: true, proceedsCents: true, costBasisCents: true, portfolioValueBeforeCents: true, portfolioCostBeforeCents: true },
+    }),
+    // The rows that can carry money into or out of the investment accounts
+    // (lib/domain/investment-flows.ts sorts out which ones do): TWR and XIRR.
+    prisma.transaction.findMany({
+      where: { accountId: { in: accountIds }, OR: [{ isSecuritiesMovement: true }, { isInternalTransfer: true }] },
+      select: {
+        id: true, accountId: true, date: true, label: true, amountCents: true,
+        isSecuritiesMovement: true, isInternalTransfer: true, internalTransferPairId: true, sourceEventType: true,
+      },
+    }),
   ]);
+  const portfolioAccountIds = new Set(accounts.filter((a) => a.type === "INVESTMENT" || a.type === "CRYPTO").map((a) => a.id));
 
   // A person's company shares, as on their dashboard; none for a company's
   // own scope (lib/services/net-worth.ts).
-  const companyShares = companyId ? [] : await loadCompanyShares(ownerId, new Date());
+  // The tax owed on realised gains is the person's own (their profile's
+  // country, the years they marked paid); a company's tax is in its valuation.
+  const [companyShares, taxContext] = companyId
+    ? [[], undefined]
+    : await Promise.all([loadCompanyShares(ownerId, new Date()), loadTaxContext(ownerId)]);
+  // The same instant /accounts prints on its export: one definition, one query.
+  const dataAsOf = await loadDataAsOf(accountIds);
   const result = computeAnalytics({
     accounts,
+    sales: companyId ? [] : sales,
+    investmentFlows: externalInvestmentFlows(flowRows, portfolioAccountIds),
+    taxContext,
     allBalances,
     companyShares,
     settings,
@@ -179,7 +207,7 @@ export default async function AnalyticsPage() {
     result.allocationSlices.map((s) => [s.key, tAlloc(s.key as Parameters<typeof tAlloc>[0])])
   );
   const typeLabels = Object.fromEntries(
-    (["CHECKING", "SAVINGS", "MEAL_VOUCHER", "INVESTMENT", "CRYPTO", "REAL_ESTATE", "AUTOMOBILE"] as const).map(
+    (["CHECKING", "SAVINGS", "MEAL_VOUCHER", "EMPLOYEE_SAVINGS", "INVESTMENT", "CRYPTO", "REAL_ESTATE", "AUTOMOBILE"] as const).map(
       (k) => [k, ta(k)]
     )
   );
@@ -192,7 +220,7 @@ export default async function AnalyticsPage() {
           <h1 className="text-2xl font-semibold text-[var(--foreground)]">{t("title")}</h1>
           <p className="text-sm text-[var(--muted)] mt-1">{t("subtitle")}</p>
         </div>
-        <div className="shrink-0"><ExportAnalyticsButton data={analyticsExport} /></div>
+        <div className="shrink-0"><ExportAnalyticsButton data={analyticsExport} dataAsOf={dataAsOf?.toISOString() ?? null} /></div>
       </div>
 
       <KpiCards
@@ -200,9 +228,12 @@ export default async function AnalyticsPage() {
         hasTaxData={result.hasTaxData}
         netWorth={result.netWorth}
         netWorthBeforeTax={result.netWorthBeforeTax}
+        financialNetWorth={result.financialNetWorth}
+        hasVehicles={result.hasVehicles}
         grossAssets={result.grossAssets}
         totalLiabilities={result.totalLiabilities}
         totalLatentTax={result.totalLatentTax}
+        unsettledTaxDue={result.unsettledTaxDue}
         investedPct={result.investedPct}
         momDelta={result.momDelta}
       />
@@ -232,7 +263,7 @@ export default async function AnalyticsPage() {
             runwayMonths={result.runwayMonths}
             ownFundsRunwayMonths={result.ownFundsRunwayMonths}
             borrowedFundsHeldCents={result.borrowedFundsHeldCents}
-            savingsCents={result.savingsCents}
+            liquidCents={result.liquidCents}
             monthlyExpensesCents={result.monthlyExpensesCents}
           />
 
@@ -280,6 +311,8 @@ export default async function AnalyticsPage() {
             intlLocale={intlLocale}
             investPerfRows={result.investPerfRows}
             investTotalCostBasis={result.investTotalCostBasis}
+            investTotalInvested={result.investTotalInvested}
+            investTotalRealizedGain={result.investTotalRealizedGain}
             investTotalValue={result.investTotalValue}
             investTotalGain={result.investTotalGain}
             investTotalGainNet={result.investTotalGainNet}
@@ -287,15 +320,12 @@ export default async function AnalyticsPage() {
             investReturnPct={result.investReturnPct}
             investCAGR={result.investCAGR}
             investAllHaveDates={result.investAllHaveDates}
+            investReturns={result.investReturns}
             taxRatePea={result.taxRatePea}
             taxRateCto={result.taxRateCto}
           />
 
-          <BenchmarkSection
-            t={t}
-            investCAGR={result.investCAGR}
-            benchmarkCAGRs={result.benchmarkCAGRs}
-          />
+          <BenchmarkSection t={t} intlLocale={intlLocale} returns={result.investReturns} />
 
           <AllocationRadarSection
             t={t}

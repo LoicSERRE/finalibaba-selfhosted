@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { getViewer, assertAccountWritable } from "@/lib/auth-context";
 
-const FIAT_TYPES = new Set(["CHECKING", "SAVINGS", "MEAL_VOUCHER"]);
+const FIAT_TYPES = new Set(["CHECKING", "SAVINGS", "MEAL_VOUCHER", "EMPLOYEE_SAVINGS"]);
 
 // "Is this a fiat account whose data nobody but the user writes?" - the single
 // question behind both CSV import and manual entry, asked in one place rather

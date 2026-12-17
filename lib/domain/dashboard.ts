@@ -1,3 +1,4 @@
+import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import Decimal from "decimal.js";
 import { getAccountTaxRate } from "@/lib/domain/tax";
 import { calcCurrentCapital, hasLoanParams, historyLiabilityCents, isBankReportedLoan } from "@/lib/domain/loan";
@@ -38,6 +39,9 @@ export interface DashboardAccount {
   taxTreatment: TaxTreatment;
   taxRatePct: number | null;
   manualValueCents: bigint | null;
+  /** See AnalyticsAccount: optional, a car's depreciation (v2.24). */
+  annualDepreciationPct?: number | null;
+  manualValueDate?: Date | null;
   liabilityCents: bigint | null;
   loanAmountCents: bigint | null;
   loanTaeg: number | null;
@@ -68,6 +72,9 @@ export interface DashboardInput {
    * figures and for any set that is not one person's portfolio.
    */
   companyShares?: readonly CompanyShare[];
+  /** Tax owed on realised gains and not settled yet (lib/domain/tax-due.ts),
+   *  a debt like the latent tax. Absent for a company's own figures. */
+  unsettledTaxDueCents?: bigint;
 }
 
 // ── Output ─────────────────────────────────────────────────────────────────
@@ -111,6 +118,7 @@ export interface DashboardAllocationHistoryPoint {
   realEstate: number;
   auto: number;
   companies: number;
+  employeeSavings: number;
 }
 
 export interface DashboardResult {
@@ -120,6 +128,8 @@ export interface DashboardResult {
   totalPassif: bigint;
   totalLiabilities: bigint;
   totalLatentTax: bigint;
+  /** Tax owed on realised gains, not settled yet, included in totalPassif. */
+  unsettledTaxDue: bigint;
   /** Unrealised gain on the holdings that have a cost basis, losses netted:
    *  what a company under corporate tax pays its latent tax on. */
   investmentGainCents: bigint;
@@ -134,7 +144,7 @@ export interface DashboardResult {
 // computeAnalytics - covered by __tests__/dashboard.test.ts.
 // eslint-disable-next-line sonarjs/cognitive-complexity
 export function computeDashboard(input: DashboardInput): DashboardResult {
-  const { accounts, allBalances, intlLocale, now, companyShares = [] } = input;
+  const { accounts, allBalances, intlLocale, now, companyShares = [], unsettledTaxDueCents = BigInt(0) } = input;
 
   let grossAssets = BigInt(0);
   let totalLiabilities = BigInt(0);
@@ -149,6 +159,7 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
     realEstate: BigInt(0),
     auto: BigInt(0),
     companies: BigInt(0),
+    employeeSavings: BigInt(0),
   };
 
   const instMap = new Map<string, DashboardInstitutionGroup>();
@@ -176,7 +187,7 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
     let value = BigInt(0);
 
     if (account.type === "REAL_ESTATE" || account.type === "AUTOMOBILE") {
-      value = account.manualValueCents ?? BigInt(0);
+      value = depreciatedValueCents(account, now);
       const liability = account.liabilityCents ?? BigInt(0);
       totalLiabilities += liability;
       allocation[account.type === "AUTOMOBILE" ? "auto" : "realEstate"] += clampedEquity(value, liability);
@@ -223,6 +234,7 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
     } else {
       value = account.history[0]?.balanceCents ?? BigInt(0);
       if (account.type === "SAVINGS") allocation["savings"] += value;
+      else if (account.type === "EMPLOYEE_SAVINGS") allocation["employeeSavings"] += value;
       else allocation["cash"] += value;
       grossAssets += value;
     }
@@ -251,8 +263,9 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
   totalLiabilities += shares.liabilitiesCents;
   allocation["companies"] += shares.assetsCents;
 
-  const netWorth = grossAssets - totalLiabilities - totalLatentTax;
-  const totalPassif = totalLiabilities + totalLatentTax;
+  // Same deduction as lib/domain/analytics.ts: the two net worths must agree.
+  const netWorth = grossAssets - totalLiabilities - totalLatentTax - unsettledTaxDueCents;
+  const totalPassif = totalLiabilities + totalLatentTax + unsettledTaxDueCents;
   const institutions = [...instMap.values()].sort((a, b) => Number(b.total - a.total));
 
   // ── Daily history ──────────────────────────────────────────────────────
@@ -268,6 +281,7 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
     totalPassif,
     totalLiabilities,
     totalLatentTax,
+    unsettledTaxDue: unsettledTaxDueCents,
     investmentGainCents,
     allocationRaw: {
       cash: Number(allocation["cash"]),
@@ -277,6 +291,7 @@ export function computeDashboard(input: DashboardInput): DashboardResult {
       realEstate: Number(allocation["realEstate"]),
       auto: Number(allocation["auto"]),
       companies: Number(allocation["companies"]),
+      employeeSavings: Number(allocation["employeeSavings"]),
     },
     institutions,
     history,

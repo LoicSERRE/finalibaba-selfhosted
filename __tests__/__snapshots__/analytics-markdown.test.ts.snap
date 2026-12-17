@@ -11,7 +11,7 @@ exports[`the whole document, pinned (characterization) > every section together 
 | GROSS | 2 000 € |
 | DEBTS | 0 € |
 | TAXES | 570 € |
-| NETWORTH | 2 000 € |
+| NETWORTHBEFORETAX | 2 000 € |
 | INVESTEDRATE | 100 % |
 | GOAL - Patrimoine | GOALFMT:500 000 €:0 % |
 | GOALREMAINING - Patrimoine | 498 570 € |
@@ -28,7 +28,7 @@ exports[`the whole document, pinned (characterization) > every section together 
 |---|---|---|---|---|---|
 | CTO | 2 000 € | 100 € | +1 900 € | -570 € | +1 900,0 % |
 
-SUMMARYLINE:{"invested":"100 €","value":"2 000 €","gain":"+1 900 €","netGain":"+1 330 €","perf":"+1 900,0 %","cagr":"CAGRSUFFIX:+220,5 %"}
+SUMMARYLINE:{"invested":"100 €","value":"2 000 €","gain":"+1 900 €","netGain":"+1 330 €","perf":"+1 900,0 %","cagr":""}
 
 ## PASSIVE
 
@@ -45,13 +45,6 @@ PASSIVELINE:{"annual":"7 €","monthly":"1 €","dividends":"10 €","interes
 | YTDDIVIDENDS | 90 € |
 | YTDINTEREST | 0 € |
 | YTDTOTAL | **90 €** |
-
-## BENCHMARK
-
-| INDICATOR | CAGR |
-|---|---|
-| YOURPORTFOLIO | **+220,5 %** |
-| MSCIWORLD | +7,3 % |
 
 ## RADAR
 
@@ -78,14 +71,17 @@ exports[`the whole document, pinned (characterization) > every section together 
 | GROSS | 344 384 € |
 | DEBTS | 332 337 € |
 | TAXES | 1 379 € |
-| NETWORTH | 12 047 € |
+| NETWORTHBEFORETAX | 12 047 € |
+| FINANCIALNETWORTH | 1 167 € |
 | INVESTEDRATE | 4 % |
 | SAVINGSRATE | +28,1 % |
 | SALARY | 3 200 € |
 | MONTHLYSAVED | 900 € |
 | YEARCHANGE | +1 346 € |
-| RUNWAY | 9 MONTHS |
+| YEARCHANGESTART | FROMMONTH:mai 2026 |
+| RUNWAY | 10 MONTHS |
 | SAVINGSAVAILABLE | 18 000 € |
+| LIQUIDAVAILABLE | 20 346 € |
 | MONTHLYEXPENSES | 1 850 € |
 | GOAL - Patrimoine | GOALFMT:500 000 €:2 % |
 | GOALREMAINING - Patrimoine | 489 333 € |
@@ -110,7 +106,7 @@ exports[`the whole document, pinned (characterization) > every section together 
 | PEA | 2 235 € | 1 000 € | +235 € | -44 € | +23,4 % |
 | CTO | 3 304 € | 3 050 € | +254 € | -80 € | +8,3 % |
 
-SUMMARYLINE:{"invested":"4 050 €","value":"5 538 €","gain":"+488 €","netGain":"+365 €","perf":"+12,0 %","cagr":"CAGRSUFFIX:+10,1 %"}
+SUMMARYLINE:{"invested":"4 050 €","value":"5 538 €","gain":"+488 €","netGain":"+365 €","perf":"+12,0 %","cagr":""}
 
 ## PASSIVE
 
@@ -136,15 +132,6 @@ YEAREND:246 €
 | YTDDIVIDENDS | 1 € |
 | YTDINTEREST | 88 € |
 | YTDTOTAL | **89 €** |
-
-## BENCHMARK
-
-| INDICATOR | CAGR |
-|---|---|
-| YOURPORTFOLIO | **+10,1 %** |
-| MSCIWORLD | +11,2 % |
-| SP500 | +7,7 % |
-| CAC40 | +5,4 % |
 
 ## RADAR
 
@@ -198,13 +185,14 @@ exports[`the whole document, pinned (characterization) > every section together 
 | GROSS | 2 000 € |
 | DEBTS | 0 € |
 | TAXES | 570 € |
-| NETWORTH | 2 000 € |
+| NETWORTHBEFORETAX | 2 000 € |
 | INVESTEDRATE | 100 % |
 | SAVINGSRATE | +16,7 % |
 | SALARY | 3 000 € |
 | MONTHLYSAVED | 500 € |
 | RUNWAY | 0 MONTHS |
 | SAVINGSAVAILABLE | 0 € |
+| LIQUIDAVAILABLE | 0 € |
 | MONTHLYEXPENSES | 1 500 € |
 | GOAL - Patrimoine | GOALFMT:500 000 €:0 % |
 | GOALREMAINING - Patrimoine | 498 570 € |
@@ -221,7 +209,7 @@ exports[`the whole document, pinned (characterization) > every section together 
 |---|---|---|---|---|---|
 | CTO | 2 000 € | 100 € | +1 900 € | -570 € | +1 900,0 % |
 
-SUMMARYLINE:{"invested":"100 €","value":"2 000 €","gain":"+1 900 €","netGain":"+1 330 €","perf":"+1 900,0 %","cagr":"CAGRSUFFIX:+220,5 %"}
+SUMMARYLINE:{"invested":"100 €","value":"2 000 €","gain":"+1 900 €","netGain":"+1 330 €","perf":"+1 900,0 %","cagr":""}
 
 ## PASSIVE
 
@@ -238,13 +226,6 @@ PASSIVELINE:{"annual":"7 €","monthly":"1 €","dividends":"10 €","interes
 | YTDDIVIDENDS | 90 € |
 | YTDINTEREST | 0 € |
 | YTDTOTAL | **90 €** |
-
-## BENCHMARK
-
-| INDICATOR | CAGR |
-|---|---|
-| YOURPORTFOLIO | **+220,5 %** |
-| MSCIWORLD | +7,3 % |
 
 ## RADAR
 
@@ -278,15 +259,6 @@ exports[`the whole document, pinned (characterization) > section allocation on i
 
 exports[`the whole document, pinned (characterization) > section benchmark on its own - rich portfolio 1`] = `
 "# TITLE - 28 juillet 2026
-
-## BENCHMARK
-
-| INDICATOR | CAGR |
-|---|---|
-| YOURPORTFOLIO | **+10,1 %** |
-| MSCIWORLD | +11,2 % |
-| SP500 | +7,7 % |
-| CAC40 | +5,4 % |
 "
 `;
 
@@ -352,7 +324,7 @@ exports[`the whole document, pinned (characterization) > section performance on 
 | PEA | 2 235 € | 1 000 € | +235 € | -44 € | +23,4 % |
 | CTO | 3 304 € | 3 050 € | +254 € | -80 € | +8,3 % |
 
-SUMMARYLINE:{"invested":"4 050 €","value":"5 538 €","gain":"+488 €","netGain":"+365 €","perf":"+12,0 %","cagr":"CAGRSUFFIX:+10,1 %"}
+SUMMARYLINE:{"invested":"4 050 €","value":"5 538 €","gain":"+488 €","netGain":"+365 €","perf":"+12,0 %","cagr":""}
 "
 `;
 
@@ -378,14 +350,17 @@ exports[`the whole document, pinned (characterization) > section resume on its o
 | GROSS | 344 384 € |
 | DEBTS | 332 337 € |
 | TAXES | 1 379 € |
-| NETWORTH | 12 047 € |
+| NETWORTHBEFORETAX | 12 047 € |
+| FINANCIALNETWORTH | 1 167 € |
 | INVESTEDRATE | 4 % |
 | SAVINGSRATE | +28,1 % |
 | SALARY | 3 200 € |
 | MONTHLYSAVED | 900 € |
 | YEARCHANGE | +1 346 € |
-| RUNWAY | 9 MONTHS |
+| YEARCHANGESTART | FROMMONTH:mai 2026 |
+| RUNWAY | 10 MONTHS |
 | SAVINGSAVAILABLE | 18 000 € |
+| LIQUIDAVAILABLE | 20 346 € |
 | MONTHLYEXPENSES | 1 850 € |
 | GOAL - Patrimoine | GOALFMT:500 000 €:2 % |
 | GOALREMAINING - Patrimoine | 489 333 € |

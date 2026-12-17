@@ -18,6 +18,10 @@ export type TaxReportStrings = {
   value: string;
   realizedGains: string;
   estimatedTaxOnGains: string;
+  taxDueDate: string;
+  lossUsed: string;
+  cryptoExempt: string;
+  cryptoApproximate: string;
   dividendsGross: string;
   dividendsNet: string;
   interestGross: string;
@@ -26,6 +30,8 @@ export type TaxReportStrings = {
   interestIncome: string;
   colDate: string;
   colTicker: string;
+  /** Shown after a sale whose proceeds are still an estimate. */
+  estimated: string;
   colAccount: string;
   colProceeds: string;
   colCostBasis: string;
@@ -33,6 +39,12 @@ export type TaxReportStrings = {
   colTax: string;
   colValue: string;
 };
+
+/** A synced sale is named by its instrument, flagged while its proceeds are estimated. */
+function saleLabel(sale: TaxReportExportData["sales"][number], s: TaxReportStrings): string {
+  const name = sale.name ?? sale.ticker;
+  return sale.estimated ? `${name} (${s.estimated})` : name;
+}
 
 export function buildTaxReportMarkdown(data: TaxReportExportData, s: TaxReportStrings, intlLocale: string): string {
   const f = exportFormat(intlLocale);
@@ -43,6 +55,11 @@ export function buildTaxReportMarkdown(data: TaxReportExportData, s: TaxReportSt
   lines.push("|---|---|");
   lines.push(`| ${s.realizedGains} | ${f.signedMoney(data.totalRealizedGainCents)} |`);
   lines.push(`| ${s.estimatedTaxOnGains} | -${f.money(data.totalGainTaxCents)} |`);
+  // v2.24 rows, only when they say something: added below, never changing the rows above.
+  if (data.totalGainTaxCents > 0 && data.taxDueDate) lines.push(`| ${s.taxDueDate} | ${data.taxDueDate} |`);
+  if (data.lossUsedCents > 0) lines.push(`| ${s.lossUsed} | -${f.money(data.lossUsedCents)} |`);
+  if (data.cryptoExempt) lines.push(`| ${s.cryptoExempt} | 0 |`);
+  else if (data.cryptoApproximate) lines.push(`| ${s.cryptoApproximate} | ~ |`);
   lines.push(`| ${s.dividendsGross} | ${f.money(data.totalDividendsGrossCents)} |`);
   lines.push(`| ${s.dividendsNet} | ${f.money(data.totalDividendsNetCents)} |`);
   lines.push(`| ${s.interestGross} | ${f.money(data.totalInterestGrossCents)} |`);
@@ -55,7 +72,7 @@ export function buildTaxReportMarkdown(data: TaxReportExportData, s: TaxReportSt
     lines.push("|---|---|---|---|---|---|---|");
     for (const sale of data.sales) {
       lines.push(
-        `| ${sale.date} | ${sale.ticker} | ${sale.accountName} | ${f.money(sale.proceedsCents, 2)} | ${f.money(sale.costBasisCents, 2)} | ${f.signedMoney(sale.gainCents, 2)} | -${f.money(sale.taxCents, 2)} |`
+        `| ${sale.date} | ${saleLabel(sale, s)} | ${sale.accountName} | ${f.money(sale.proceedsCents, 2)} | ${f.money(sale.costBasisCents, 2)} | ${f.signedMoney(sale.gainCents, 2)} | -${f.money(sale.taxCents, 2)} |`
       );
     }
     lines.push("");

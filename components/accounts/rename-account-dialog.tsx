@@ -5,8 +5,8 @@ import { Pencil } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { renameAccount, setSyncedAccountType } from "@/lib/actions/accounts";
-import { SYNCED_ACCOUNT_TYPES } from "@/lib/domain/synced-account-type";
+import { renameAccount, setManualAccountType, setSyncedAccountType } from "@/lib/actions/accounts";
+import { MANUAL_BALANCE_TYPES, SYNCED_ACCOUNT_TYPES } from "@/lib/domain/synced-account-type";
 import { useTranslations } from "next-intl";
 
 // The one rename surface for every account type (fiat, investment, real
@@ -18,7 +18,20 @@ import { useTranslations } from "next-intl";
 //
 // `type` is passed only for an account a Woob bank syncs (v2.22): the bank's
 // classification can be wrong, and this is where the user corrects it.
-export function RenameAccountDialog({ id, name, type }: Readonly<{ id: string; name: string; type?: string }>) {
+export function RenameAccountDialog({
+  id,
+  name,
+  type,
+  typeChoice = "synced",
+}: Readonly<{
+  id: string;
+  name: string;
+  type?: string;
+  /** Which types the picker offers: a synced account's, or a manual balance account's (v2.24). */
+  typeChoice?: "synced" | "manual";
+}>) {
+  const manual = typeChoice === "manual";
+  const choices: readonly string[] = manual ? MANUAL_BALANCE_TYPES : SYNCED_ACCOUNT_TYPES;
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const t = useTranslations("renameAccount");
@@ -31,7 +44,7 @@ export function RenameAccountDialog({ id, name, type }: Readonly<{ id: string; n
     const fd = new FormData(e.currentTarget);
     startTransition(async () => {
       await renameAccount(fd);
-      if (type && fd.get("type") !== type) await setSyncedAccountType(fd);
+      if (type && fd.get("type") !== type) await (manual ? setManualAccountType(fd) : setSyncedAccountType(fd));
       setOpen(false);
     });
   }
@@ -65,13 +78,13 @@ export function RenameAccountDialog({ id, name, type }: Readonly<{ id: string; n
               defaultValue={type}
               className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border)] text-sm text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 transition-colors"
             >
-              {SYNCED_ACCOUNT_TYPES.map((value) => (
+              {choices.map((value) => (
                 <option key={value} value={value}>
                   {ta(value)}
                 </option>
               ))}
             </select>
-            <p className="text-xs text-[var(--muted)]">{t("typeHint")}</p>
+            <p className="text-xs text-[var(--muted)]">{t(manual ? "typeHintManual" : "typeHint")}</p>
           </div>
         )}
         <div className="flex justify-end gap-2 pt-2">

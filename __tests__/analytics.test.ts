@@ -5,6 +5,7 @@ import {
   type AnalyticsAccount,
   type AnalyticsInput,
 } from "@/lib/domain/analytics";
+import { externalInvestmentFlows, type FlowTransaction } from "@/lib/domain/investment-flows";
 
 const NOW = new Date("2026-07-28T12:00:00.000Z");
 
@@ -175,6 +176,11 @@ describe("computeAnalytics", () => {
           ],
         }),
       ],
+      // The portfolio-wide rate is a TWR since v2.24: it reads balance snapshots.
+      allBalances: [
+        { accountId: "cto", recordedAt: twoYearsAgo, balanceCents: BigInt(100_00) },
+        { accountId: "cto", recordedAt: NOW, balanceCents: BigInt(121_00) },
+      ],
     });
 
     const result = computeAnalytics(input);
@@ -207,6 +213,10 @@ describe("computeAnalytics", () => {
             },
           ],
         }),
+      ],
+      allBalances: [
+        { accountId: "cto", recordedAt: oneYearAgo, balanceCents: BigInt(100_00) },
+        { accountId: "cto", recordedAt: NOW, balanceCents: BigInt(110_00) },
       ],
       // Benchmark index up only 5% over the same window -> portfolio should beat it
       msciWorldHistory: [
@@ -690,5 +700,227 @@ describe("computeAnalytics with company shares", () => {
       ["2026-06", 108_000_00],
     ]);
     expect(r.momDelta).toBe(8_000_00);
+  });
+});
+
+/**
+ * Selling at a gain in one wrapper and reinvesting the proceeds in another,
+ * with no market move at all, must not change how the portfolio performed.
+ * Fictional figures shaped like a real Trade Republic day: the CTO sells A
+ * (10 000 for a cost basis of 8 000), the proceeds land on the cash account
+ * and go straight into the PEA, which buys D. Prices are identical before and
+ * after - only the money moved between the user's own accounts.
+ */
+describe("computeAnalytics - sale at a gain reinvested in another wrapper", () => {
+  const DAY = new Date("2026-03-10T12:00:00.000Z");
+  const price = BigInt(100_00);
+
+  function holding(ticker: string, quantity: number, costBasisCents: bigint) {
+    return { ticker, name: ticker, quantity: new Decimal(quantity), lastPriceCents: price, costBasisCents };
+  }
+
+  /** An index rising 0.6% a month, so the comparison window matters. */
+  const index = Array.from({ length: 39 }, (_, i) => ({
+    date: new Date(Date.UTC(2023, i, 1, 12)),
+    close: 100 * 1.006 ** i,
+  }));
+
+  /** Balance snapshots: a year and a half of market gains, then the day itself. */
+  function snapshots(after: boolean) {
+    const at = (iso: string) => new Date(`${iso}T12:00:00.000Z`);
+    return [
+      { accountId: "cto", recordedAt: at("2024-06-01"), balanceCents: BigInt(12_000_00) },
+      { accountId: "pea", recordedAt: at("2024-06-01"), balanceCents: BigInt(2_500_00) },
+      { accountId: "cto", recordedAt: at("2026-03-09"), balanceCents: BigInt(15_000_00) },
+      { accountId: "pea", recordedAt: at("2026-03-09"), balanceCents: BigInt(3_000_00) },
+      { accountId: "cto", recordedAt: DAY, balanceCents: BigInt(after ? 5_000_00 : 15_000_00) },
+      { accountId: "pea", recordedAt: DAY, balanceCents: BigInt(after ? 13_000_00 : 3_000_00) },
+    ];
+  }
+
+  /** The cash account's side of the day: the sale is credited, then paid into the PEA. */
+  function ledger(after: boolean): FlowTransaction[] {
+    const tx = (id: string, label: string, amount: number, sourceEventType: string): FlowTransaction => ({
+      id, accountId: "cash", date: DAY, label, amountCents: BigInt(amount), isSecuritiesMovement: true,
+      isInternalTransfer: true, internalTransferPairId: null, sourceEventType,
+    });
+    return after
+      ? [tx("sell", "A - Verkaufsorder", 10_000_00, "TRADING_TRADE_EXECUTED"), tx("pay-in", "D - PEA", -10_000_00, "PEA_DEPOSIT_DEBIT")]
+      : [];
+  }
+
+  function scenario(after: boolean): AnalyticsInput {
+    return baseInput({
+      now: DAY,
+      msciWorldHistory: index,
+      allBalances: snapshots(after),
+      investmentFlows: externalInvestmentFlows(ledger(after), new Set(["cto", "pea"])),
+      // What the sync records when the CTO's position A disappears (lot 2).
+      sales: after
+        ? [{ accountId: "cto", date: DAY, proceedsCents: BigInt(10_000_00), costBasisCents: BigInt(8_000_00) }]
+        : [],
+      accounts: [
+        account({ id: "cash", type: "CHECKING", history: [{ balanceCents: BigInt(1_000_00) }] }),
+        account({
+          id: "cto",
+          type: "INVESTMENT",
+          investmentSubtype: "CTO",
+          investmentStartDate: new Date("2024-01-15T12:00:00.000Z"),
+          taxRatePct: 0.314,
+          holdings: after
+            ? [holding("B", 50, BigInt(4_000_00))]
+            : [holding("A", 100, BigInt(8_000_00)), holding("B", 50, BigInt(4_000_00))],
+        }),
+        account({
+          id: "pea",
+          type: "INVESTMENT",
+          investmentSubtype: "PEA",
+          investmentStartDate: new Date("2025-06-01T12:00:00.000Z"),
+          taxRatePct: 0.314,
+          holdings: after
+            ? [holding("C", 30, BigInt(2_500_00)), holding("D", 100, BigInt(10_000_00))]
+            : [holding("C", 30, BigInt(2_500_00))],
+        }),
+      ],
+    });
+  }
+
+  const before = computeAnalytics(scenario(false));
+  const after = computeAnalytics(scenario(true));
+
+  it("leaves gross assets untouched (sanity check: no market move)", () => {
+    expect(after.grossAssets).toBe(before.grossAssets);
+  });
+
+  it("keeps the money invested unchanged: a reinvested gain is not a new contribution", () => {
+    expect(before.investTotalInvested).toBe(BigInt(14_500_00));
+    expect(after.investTotalInvested).toBe(before.investTotalInvested);
+  });
+
+  it("shows the realised gain, all years and for the current year", () => {
+    expect(before.investTotalRealizedGain).toBe(BigInt(0));
+    expect(after.investTotalRealizedGain).toBe(BigInt(2_000_00));
+    expect(after.investRealizedGainThisYear).toBe(BigInt(2_000_00));
+  });
+
+  it("keeps the total gain (latent + realised) unchanged", () => {
+    expect(after.investTotalGain + after.investTotalRealizedGain).toBe(before.investTotalGain + before.investTotalRealizedGain);
+  });
+
+  it("keeps the selling account's own return unchanged", () => {
+    const cto = (r: typeof before) => r.investPerfRows.find((row) => row.id === "cto")!;
+    expect(cto(before).returnPct).toBeCloseTo(25, 6);
+    expect(cto(after).returnPct).toBeCloseTo(cto(before).returnPct, 6);
+  });
+
+  it("keeps the portfolio return unchanged", () => {
+    expect(after.investReturnPct).toBeCloseTo(before.investReturnPct, 6);
+  });
+
+  it("keeps the annualised return unchanged", () => {
+    expect(after.investCAGR).not.toBeNull();
+    expect(after.investCAGR!).toBeCloseTo(before.investCAGR!, 6);
+    // 14 500 -> 18 000 with no money added: +24.14 % over the window.
+    expect(after.investReturns.twr!.cumulativePct).toBeCloseTo((18_000 / 14_500 - 1) * 100, 6);
+  });
+
+  it("keeps the benchmark comparison unchanged", () => {
+    expect(after.benchmarkCAGRs!.msciWorld!).toBeCloseTo(before.benchmarkCAGRs!.msciWorld!, 6);
+    expect(after.investReturns.benchmarks!.msciWorld!.valueCents).toBe(before.investReturns.benchmarks!.msciWorld!.valueCents);
+  });
+
+  it("keeps net worth after tax unchanged: the realised gain's tax is now due, not gone", () => {
+    expect(after.netWorth).toBe(before.netWorth);
+  });
+
+  it("counts that tax as due until the year is marked paid", () => {
+    expect(after.unsettledTaxDue).toBe(BigInt(628_00));
+    expect(after.taxYears.map((y) => y.year)).toEqual([2026]);
+    const paid = computeAnalytics({ ...scenario(true), taxContext: { country: "FR", paidYears: new Set([2026]) } });
+    expect(paid.unsettledTaxDue).toBe(BigInt(0));
+    // Paid means the cash has left a bank account: the balances carry it from then on.
+    expect(paid.netWorth).toBe(after.netWorth + BigInt(628_00));
+  });
+});
+
+// v2.24, lot 5: runway, company savings plans, cars and the financial net worth.
+describe("computeAnalytics - runway counts current accounts", () => {
+  const settings = { ...BASE_SETTINGS, monthlyExpensesCents: BigInt(1000_00) };
+  const courant = account({ id: "cc", type: "CHECKING", history: [{ balanceCents: BigInt(2500_00) }] });
+  const livret = account({ id: "livret", type: "SAVINGS", history: [{ balanceCents: BigInt(6000_00) }] });
+  const tickets = account({ id: "tr", type: "MEAL_VOUCHER", history: [{ balanceCents: BigInt(300_00) }] });
+
+  it("divides current + savings accounts by the monthly expenses, meal vouchers left out", () => {
+    const result = computeAnalytics(baseInput({ settings, accounts: [courant, livret, tickets] }));
+    expect(result.liquidCents).toBe(BigInt(8500_00));
+    expect(result.runwayMonths).toBeCloseTo(8.5, 6);
+    // The savings-only figure is still there for what reads it.
+    expect(result.savingsCents).toBe(BigInt(6000_00));
+  });
+
+  it("takes a flagged loan out of the same liquid total", () => {
+    const studentLoan = account({ id: "pret", type: "LOAN", syncId: "woob:x:p", liabilityCents: BigInt(2000_00), loanFundsOnAccounts: true });
+    const result = computeAnalytics(baseInput({ settings, accounts: [courant, livret, studentLoan] }));
+    expect(result.ownFundsRunwayMonths).toBeCloseTo(6.5, 6);
+  });
+});
+
+describe("computeAnalytics - company savings plans", () => {
+  const pee = account({ id: "pee", type: "EMPLOYEE_SAVINGS", history: [{ balanceCents: BigInt(4000_00) }] });
+  const livret = account({ id: "livret", type: "SAVINGS", history: [{ balanceCents: BigInt(6000_00) }] });
+
+  it("is invested, never guaranteed, and has its own allocation bucket", () => {
+    const result = computeAnalytics(baseInput({ accounts: [pee, livret] }));
+    expect(result.garantis).toBe(BigInt(6000_00));
+    expect(result.risques).toBe(BigInt(4000_00));
+    expect(result.allocationSlices.map((sl) => [sl.key, sl.value]).sort()).toEqual([["employeeSavings", 4000_00], ["savings", 6000_00]]);
+    expect(result.investedPct).toBe(40);
+    expect(result.grossAssets).toBe(BigInt(10000_00));
+  });
+
+  it("does not pay the bills: out of the runway", () => {
+    const settings = { ...BASE_SETTINGS, monthlyExpensesCents: BigInt(1000_00) };
+    expect(computeAnalytics(baseInput({ settings, accounts: [pee, livret] })).runwayMonths).toBeCloseTo(6, 6);
+  });
+});
+
+describe("computeAnalytics - cars and the financial net worth", () => {
+  const livret = account({ id: "livret", type: "SAVINGS", history: [{ balanceCents: BigInt(10000_00) }] });
+  // Typed a year (365.25 days) before NOW, 15 % a year: worth 17 000 today.
+  const typedAt = new Date(NOW.getTime() - 365.25 * 86_400_000);
+  const car = account({
+    id: "car", type: "AUTOMOBILE", manualValueCents: BigInt(20000_00), liabilityCents: BigInt(5000_00),
+    annualDepreciationPct: 0.15, manualValueDate: typedAt,
+  });
+
+  it("values a car net of its yearly depreciation", () => {
+    const result = computeAnalytics(baseInput({ accounts: [livret, car] }));
+    expect(result.grossAssets).toBe(BigInt(27000_00));
+    expect(result.netWorth).toBe(BigInt(22000_00));
+    expect(result.debtAccounts[0].value).toBe(BigInt(17000_00));
+  });
+
+  it("leaves the car and its own loan out of the financial net worth", () => {
+    const result = computeAnalytics(baseInput({ accounts: [livret, car] }));
+    expect(result.hasVehicles).toBe(true);
+    expect(result.financialNetWorth).toBe(BigInt(10000_00));
+  });
+
+  it("equals the net worth when there is no car", () => {
+    const result = computeAnalytics(baseInput({ accounts: [livret] }));
+    expect(result.hasVehicles).toBe(false);
+    expect(result.financialNetWorth).toBe(result.netWorth);
+  });
+
+  it("measures a goal on the financial net worth when asked to", () => {
+    const goals = [
+      { id: "g1", name: "Total", targetCents: BigInt(44000_00), targetDate: null, accountId: null },
+      { id: "g2", name: "Financier", targetCents: BigInt(20000_00), targetDate: null, accountId: null, basis: "FINANCIAL" },
+    ];
+    const result = computeAnalytics(baseInput({ accounts: [livret, car], goals }));
+    expect(result.goals.map((g) => [g.basis, g.currentCents, g.pct])).toEqual([
+      ["NET_WORTH", BigInt(22000_00), 50],
+      ["FINANCIAL", BigInt(10000_00), 50],
+    ]);
   });
 });

@@ -16,6 +16,10 @@ vi.mock("@/lib/db/prisma", () => ({
     companyAssociate: { findMany: h.associateFindMany },
     account: { findMany: h.accountFindMany },
     historicalBalance: { findMany: h.balanceFindMany },
+    // v2.24 tax due (lib/services/tax-due.ts): nothing sold, no profile.
+    sale: { findMany: vi.fn().mockResolvedValue([]) },
+    userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+    taxYearSettlement: { findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
 

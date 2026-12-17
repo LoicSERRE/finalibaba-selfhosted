@@ -66,6 +66,7 @@ export function AutomobileTab({
                   valueCents={a.valueCents}
                   liabilityCents={a.liabilityCents}
                   insuranceMonthlyCents={a.insuranceMonthlyCents}
+                  annualDepreciationPct={a.annualDepreciationPct}
                 />
               </div>
             </div>

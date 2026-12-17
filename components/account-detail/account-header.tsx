@@ -34,6 +34,7 @@ export function AccountHeader({
   value,
   liability,
   canPickType = false,
+  canPickManualType = false,
   stopSyncingHref = null,
   readOnly = false,
 }: Readonly<{
@@ -45,6 +46,7 @@ export function AccountHeader({
     type: string;
     institution: { name: string; logoUrl: string | null } | null;
     insuranceMonthlyCents: bigint | null;
+    annualDepreciationPct?: number | null;
   };
   subtypeLabel: string;
   /** Whose account this is, when that is NOT the person looking at it - a
@@ -74,6 +76,8 @@ export function AccountHeader({
   liability: bigint;
   /** An account a Woob bank syncs (v2.22): its type can be corrected. */
   canPickType?: boolean;
+  /** A manual balance account (v2.24): its type can switch between the four balance kinds. */
+  canPickManualType?: boolean;
   /** Where to go after "stop syncing" - set only for the owner of the
    *  institution behind a Woob-synced account, the one person who decides
    *  what its sync imports. */
@@ -117,7 +121,12 @@ export function AccountHeader({
           <div className="flex items-center gap-1 min-w-0">
             <h1 className="text-2xl font-semibold text-[var(--foreground)] break-words min-w-0">{account.name}</h1>
             {!readOnly && (
-              <RenameAccountDialog id={account.id} name={account.name} type={canPickType ? account.type : undefined} />
+              <RenameAccountDialog
+                id={account.id}
+                name={account.name}
+                type={canPickType || canPickManualType ? account.type : undefined}
+                typeChoice={canPickManualType ? "manual" : "synced"}
+              />
             )}
             {/* Account-level actions belong together, at the top. Co-ownership
                 used to live in a card below the transactions table - up to 200
@@ -194,6 +203,7 @@ export function AccountHeader({
                 valueCents={value}
                 liabilityCents={liability}
                 insuranceMonthlyCents={account.insuranceMonthlyCents ?? BigInt(0)}
+                annualDepreciationPct={account.annualDepreciationPct ?? null}
               />
               {!isSynced && (
                 <DeleteAccountButton

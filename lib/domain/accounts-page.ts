@@ -1,3 +1,4 @@
+import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import Decimal from "decimal.js";
 import { getAccountTaxRate } from "@/lib/domain/tax";
 import { loanTermsValues, type LoanTermsValues } from "@/lib/domain/loan-terms";
@@ -237,6 +238,9 @@ export interface AutomobileInput {
   name: string;
   institution: InstitutionInput | null;
   manualValueCents: bigint | null;
+  /** Optional, a car's yearly depreciation (v2.24, lib/domain/depreciation.ts). */
+  annualDepreciationPct?: number | null;
+  manualValueDate?: Date | null;
   purchasePriceCents: bigint | null;
   liabilityCents: bigint | null;
   insuranceMonthlyCents: bigint | null;
@@ -252,13 +256,15 @@ export interface AutomobileRow {
   liabilityCents: bigint;
   equityCents: bigint;
   insuranceMonthlyCents: bigint;
+  /** The yearly depreciation applied to valueCents, 0-1, null = none (v2.24). */
+  annualDepreciationPct: number | null;
   depreciationCents: bigint | null;
   depreciationPct: number | null;
   financingPct: number;
 }
 
-export function computeAutomobileRow(a: AutomobileInput): AutomobileRow {
-  const value = a.manualValueCents ?? BigInt(0);
+export function computeAutomobileRow(a: AutomobileInput, now: Date = new Date()): AutomobileRow {
+  const value = depreciatedValueCents({ ...a, type: "AUTOMOBILE" }, now);
   const purchasePrice = a.purchasePriceCents ?? BigInt(0);
   const liability = a.liabilityCents ?? BigInt(0);
   const depreciation = purchasePrice > BigInt(0) ? value - purchasePrice : null;
@@ -268,6 +274,7 @@ export function computeAutomobileRow(a: AutomobileInput): AutomobileRow {
   return {
     id: a.id,
     name: a.name,
+    annualDepreciationPct: a.annualDepreciationPct ?? null,
     institutionName: inst.name,
     institutionLogoUrl: inst.logoUrl,
     valueCents: value,

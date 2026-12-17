@@ -40,6 +40,9 @@ async function assertGoalAccountEligible(accountId: string | null) {
 // Every field is freely editable after creation - unlike AlertRule, Goal
 // has no kind-driven field shape to keep immutable, so create and update
 // share this one builder outright.
+/** The goal picker's value for "financial net worth" (no account id can look like it). */
+const FINANCIAL_GOAL = "__financial__";
+
 function buildGoalData(formData: FormData) {
   const name = ((formData.get("name") as string) || "").trim();
   const targetRaw = (formData.get("targetCents") as string) || "";
@@ -50,12 +53,16 @@ function buildGoalData(formData: FormData) {
   const targetCents = parseCents(targetRaw);
   if (targetCents <= BigInt(0)) throw new Error("Montant cible requis.");
 
+  // The picker's "financial net worth" entry is not an account: a goal on
+  // the whole portfolio, without the cars (v2.24).
+  const financial = accountId === FINANCIAL_GOAL;
   return {
     name,
     targetCents,
     // Empty string = "track total net worth" (see the Goal model's own
     // schema comment) - not a validation error, a first-class choice.
-    accountId: accountId || null,
+    accountId: accountId && !financial ? accountId : null,
+    basis: financial ? ("FINANCIAL" as const) : ("NET_WORTH" as const),
     // Noon-UTC convention, same as every other date-only input in this
     // codebase (CSV import, recurring transactions, sales) - avoids a
     // pure calendar-date input silently shifting a day in a negative-UTC-

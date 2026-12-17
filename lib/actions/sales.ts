@@ -6,6 +6,7 @@ import { getViewer, assertAccountWritable } from "@/lib/auth-context";
 import { parseCents } from "@/lib/utils/format";
 import Decimal from "decimal.js";
 import { refreshAccountBalance } from "@/lib/services/account-balance";
+import { cryptoPortfolioFigures } from "@/lib/domain/crypto-global-method";
 
 function revalidateAll(accountId: string) {
   revalidateSale(accountId);
@@ -40,9 +41,26 @@ export async function recordSale(formData: FormData) {
     throw new Error("Cost basis for the sold portion cannot exceed the position's remaining cost basis");
   }
 
+  // Crypto (v2.24): the whole crypto portfolio as it stands before this
+  // sale, for the French global-portfolio method (lib/domain/crypto-global-method.ts).
+  const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { type: true, userId: true } });
+  const figures =
+    account.type === "CRYPTO"
+      ? cryptoPortfolioFigures(
+          await prisma.holding.findMany({
+            where: { account: { userId: account.userId, type: "CRYPTO" } },
+            select: { quantity: true, lastPriceCents: true, costBasisCents: true },
+          }),
+        )
+      : null;
+
   await prisma.$transaction(async (tx) => {
     await tx.sale.create({
-      data: { accountId, ticker, quantity: quantitySold, proceedsCents, costBasisCents, date },
+      data: {
+        accountId, ticker, quantity: quantitySold, proceedsCents, costBasisCents, date,
+        portfolioValueBeforeCents: figures?.valueCents ?? null,
+        portfolioCostBeforeCents: figures?.costCents ?? null,
+      },
     });
 
     if (quantitySold.gte(holdingQuantity)) {

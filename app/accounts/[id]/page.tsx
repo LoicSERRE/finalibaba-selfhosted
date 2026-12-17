@@ -19,6 +19,9 @@ import { BalanceChartSection } from "@/components/account-detail/balance-chart-s
 import { HoldingsTable } from "@/components/account-detail/holdings-table";
 import { RebalancingSection } from "@/components/account-detail/rebalancing-section";
 import { FiscalSummarySection } from "@/components/account-detail/fiscal-summary-section";
+import { PeaCeilingSection } from "@/components/account-detail/pea-ceiling-section";
+import { loadPeaDeposits } from "@/lib/services/pea-deposits";
+import { baseCurrency } from "@/lib/utils/base-currency";
 import { InvestmentFormsSection } from "@/components/account-detail/investment-forms-section";
 import { RealEstateSection } from "@/components/account-detail/real-estate-section";
 import { AutomobileSection } from "@/components/account-detail/automobile-section";
@@ -98,6 +101,9 @@ export default async function AccountDetailPage({
   const userSettings = isInterestBearing
     ? await prisma.userSettings.findUnique({ where: { userId: ownerId }, select: { country: true } })
     : null;
+
+  // The ceiling is in euros: a pay-in in another base currency is not comparable to it.
+  const peaDeposits = baseCurrency() === "EUR" ? await loadPeaDeposits(account.id) : null;
 
   const now = new Date();
   const result = computeAccountDetail({ account, intlLocale, now });
@@ -183,6 +189,7 @@ export default async function AccountDetailPage({
         value={result.value}
         liability={result.liability}
         canPickType={canPickSyncedType(account.syncId)}
+        canPickManualType={result.canImportCsv}
         stopSyncingHref={
           canPickSyncedType(account.syncId) && account.institution?.userId === viewer.id
             ? `/accounts?tab=${result.backTab}`
@@ -243,6 +250,8 @@ export default async function AccountDetailPage({
             netAfterTax={result.netAfterTax}
             holdingsCount={account.holdings.length}
           />
+
+          {peaDeposits && <PeaCeilingSection td={td} deposits={peaDeposits} intlLocale={intlLocale} />}
 
           {/* Keyed on the fields its own <input defaultValue.../defaultChecked>
               elements seed from - uncontrolled inputs only apply that value

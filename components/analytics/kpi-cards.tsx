@@ -8,9 +8,12 @@ export function KpiCards({
   hasTaxData,
   netWorth,
   netWorthBeforeTax,
+  financialNetWorth,
+  hasVehicles,
   grossAssets,
   totalLiabilities,
   totalLatentTax,
+  unsettledTaxDue,
   investedPct,
   momDelta,
 }: Readonly<{
@@ -19,9 +22,14 @@ export function KpiCards({
   /** After latent tax - see AnalyticsResult's own field comment. */
   netWorth: bigint;
   netWorthBeforeTax: bigint;
+  /** Net worth after tax without the cars (v2.24), shown only when there is one. */
+  financialNetWorth: bigint;
+  hasVehicles: boolean;
   grossAssets: bigint;
   totalLiabilities: bigint;
   totalLatentTax: bigint;
+  /** Tax owed on realised gains, not settled yet: a liability like the latent tax. */
+  unsettledTaxDue: bigint;
   investedPct: number;
   momDelta: number | null;
 }>) {
@@ -47,6 +55,11 @@ export function KpiCards({
             ~{formatCurrency(netWorthBeforeTax, 0)} {t("kpis.beforeTax")}
           </p>
         )}
+        {hasVehicles && (
+          <p className="text-xs text-[var(--muted)] mt-1 amount">
+            {formatCurrency(financialNetWorth, 0)} {t("kpis.financial")}
+          </p>
+        )}
       </div>
       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5">
         <p className="text-xs text-[var(--muted)] uppercase tracking-wider mb-2">{t("kpis.grossWorth")}</p>
@@ -57,7 +70,7 @@ export function KpiCards({
       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5">
         <p className="text-xs text-[var(--muted)] uppercase tracking-wider mb-2">{t("kpis.totalLiabilities")}</p>
         <p className="text-xl sm:text-2xl font-semibold tabular-nums text-[var(--negative)] amount">
-          {formatCurrency(totalLiabilities + totalLatentTax, 0)}
+          {formatCurrency(totalLiabilities + totalLatentTax + unsettledTaxDue, 0)}
         </p>
         {grossAssets > BigInt(0) && (
           <div className="mt-1 space-y-0.5">
@@ -67,6 +80,11 @@ export function KpiCards({
             {hasTaxData && (
               <p className="text-xs text-[var(--muted)] amount">
                 {t("kpis.latentTax")} {formatCurrency(totalLatentTax, 0)}
+              </p>
+            )}
+            {unsettledTaxDue > BigInt(0) && (
+              <p className="text-xs text-[var(--muted)] amount">
+                {t("kpis.taxDue")} {formatCurrency(unsettledTaxDue, 0)}
               </p>
             )}
           </div>

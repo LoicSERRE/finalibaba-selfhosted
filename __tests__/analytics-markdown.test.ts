@@ -36,9 +36,17 @@ const S = new Proxy({} as AnalyticsExportStrings, {
     if (prop === "passiveLine") return (p: Record<string, string>) => `PASSIVELINE:${JSON.stringify(p)}`;
     if (prop === "goalFmt") return (amount: string, pct: string) => `GOALFMT:${amount}:${pct}`;
     if (prop === "cagrSuffix") return (cagr: string) => `CAGRSUFFIX:${cagr}`;
+    if (prop === "gainsBreakdownLine") return (p: Record<string, string | number>) => `GAINSBREAKDOWN:${JSON.stringify(p)}`;
     if (prop === "passiveMissingRates") return (p: { count: number }) => `MISSINGRATES:${p.count}`;
     if (prop === "passiveWeightedRate") return (p: { rate: string }) => `WEIGHTEDRATE:${p.rate}`;
     if (prop === "passiveYearEndEstimate") return (p: { amount: string }) => `YEAREND:${p.amount}`;
+    if (prop === "twrLine") return (p: Record<string, string>) => `TWR:${JSON.stringify(p)}`;
+    if (prop === "twrAnnualSuffix") return (annual: string) => `:ANNUAL:${annual}`;
+    if (prop === "xirrLine") return (rate: string) => `XIRR:${rate}`;
+    if (prop === "xirrIncompleteLine") return (p: Record<string, string>) => `XIRRINCOMPLETE:${JSON.stringify(p)}`;
+    if (prop === "sameFlowsHeading") return (since: string) => `SAMEFLOWS:${since}`;
+    if (prop === "yearChangeFromMonth") return (month: string) => `FROMMONTH:${month}`;
+    if (prop === "dataAsOf") return (when: string) => `DATAASOF:${when}`;
     return prop.toUpperCase();
   },
 });
@@ -143,7 +151,8 @@ describe("a selected section with nothing to say prints nothing", () => {
   });
 
   it("drops the benchmark section when no index could be fetched", () => {
-    const data = { ...payload(), benchmark: null };
+    const data = payload({ msciWorldHistory: [], sp500History: [], cac40History: [] });
+    expect(data.benchmark).toBeNull();
     expect(build(["benchmark"], data)).not.toContain("## BENCHMARK");
   });
 });
@@ -271,3 +280,138 @@ describe("year change row", () => {
     expect(build(["resume"], { ...payload(), yearChange: null })).not.toContain("YEARCHANGE");
   });
 });
+
+describe("realised gains in the performance section", () => {
+  /** Intl separates thousands and the currency with no-break spaces. */
+  const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+  const sale = (date: string) => ({
+    accountId: "cto", date: new Date(date), proceedsCents: BigInt(550_00), costBasisCents: BigInt(500_00),
+  });
+
+  it("adds the latent/realised breakdown once something was sold", () => {
+    const md = plain(build(["performance"], payload({ sales: [sale("2026-03-02T12:00:00.000Z")] })));
+    const line = md.split("\n").find((l) => l.startsWith("GAINSBREAKDOWN:"));
+    expect(line).toBeDefined();
+    expect(JSON.parse(line!.slice("GAINSBREAKDOWN:".length))).toEqual({
+      latent: "+1 900 €", realized: "+50 €", realizedYear: "+50 €", year: 2026, heldCost: "100 €",
+    });
+  });
+
+  it("counts a previous year's sale in the total, not in this year's figure", () => {
+    const md = plain(build(["performance"], payload({ sales: [sale("2025-11-03T12:00:00.000Z")] })));
+    expect(md).toContain('"realized":"+50 €","realizedYear":"+0 €","year":2026');
+  });
+
+  it("reports the net amount invested and the gross gain including what was realised", () => {
+    const md = plain(build(["performance"], payload({ sales: [sale("2026-03-02T12:00:00.000Z")] })));
+    expect(md).toContain('"invested":"50 €","value":"2 000 €","gain":"+1 950 €"');
+  });
+
+  it("prints no breakdown when nothing was ever sold", () => {
+    expect(build(["performance"])).not.toContain("GAINSBREAKDOWN");
+  });
+});
+
+// v2.24: TWR, XIRR and the indices fed the same flows. Existing lines are
+// never reworded; the new figures only ever add lines.
+describe("the returns lines (v2.24)", () => {
+  const at = (iso: string) => new Date(`${iso}T12:00:00.000Z`);
+  const withHistory = () =>
+    payload({
+      allBalances: [
+        { accountId: "cto", recordedAt: at("2024-01-01"), balanceCents: BigInt(1_000_00) },
+        { accountId: "cto", recordedAt: at("2025-01-01"), balanceCents: BigInt(1_600_00) },
+        { accountId: "cto", recordedAt: at("2026-07-28"), balanceCents: BigInt(2_000_00) },
+      ],
+      // 500 put in on 1 Jan 2025, after a +10 % year.
+      investmentFlows: [{ date: at("2025-01-01"), amountCents: BigInt(500_00) }],
+    });
+  const lines = (md: string) => md.split("\n");
+  /** French formatting puts no-break spaces in amounts and before "%". */
+  const plain = (md: string) => md.replaceAll(/[\u00a0\u202f]/g, " ");
+
+  it("prints the TWR, with its annual rate past a year", () => {
+    const md = plain(build(["performance"], withHistory()));
+    // (1 600 - 500) / 1 000 = +10 %, then 2 000 / 1 600 = +25 %: +37.5 % in all.
+    expect(md).toMatch(/TWR:\{"since":"1 janv\. 2024","cumulative":"\+37,5 %"\}:ANNUAL:\+13,/);
+  });
+
+  it("says why there is no XIRR when the flows do not add up to the money invested", () => {
+    // 500 of flows found against 100 invested (the fixture's cost basis).
+    expect(plain(build(["performance"], withHistory()))).toContain('XIRRINCOMPLETE:{"flows":"500 €","invested":"100 €"}');
+  });
+
+  it("runs the index with the same money: the starting value, then the flow at that day's close", () => {
+    const md = plain(build(["benchmark"], withHistory()));
+    expect(md).toContain("SAMEFLOWS:1 janv. 2024");
+    expect(md).toMatch(/\| YOURPORTFOLIO \| \*\*\+37,5 %\*\* \| 2 000 € \|/);
+    // 1 000 at 100, then 500 at 100 (the closest earlier close): 15 units at 120.
+    expect(md).toContain("| MSCIWORLD | +20,0 % | 1 800 € |");
+  });
+
+  it("only adds lines: every line of the same export without them is still there, in order", () => {
+    const full = withHistory();
+    const without = { ...full, investReturns: { twr: null, xirr: { status: "none" as const }, endValueCents: 0, benchmarks: null } };
+    const all = lines(build(ALL, full));
+    let i = 0;
+    for (const line of lines(build(ALL, without))) {
+      while (i < all.length && all[i] !== line) i++;
+      expect(i, `missing or reordered: ${line}`).toBeLessThan(all.length);
+      i++;
+    }
+    expect(all.length).toBeGreaterThan(lines(build(ALL, without)).length);
+  });
+});
+
+// v2.24, lot 5: rows added to the summary, never in place of one.
+describe("the lot 5 summary rows (v2.24)", () => {
+  const row = (md: string, key: string) => md.split("\n").filter((l) => l.startsWith(`| ${key} |`));
+  const car = {
+    id: "car", name: "Voiture", type: "AUTOMOBILE", investmentSubtype: null, investmentStartDate: null,
+    taxTreatment: "TAXABLE" as const, taxRatePct: null, dividendsAlreadyNet: false, interestRatePct: null,
+    manualValueCents: BigInt(8_000_00), liabilityCents: BigInt(3_000_00), syncId: null, loanAmountCents: null,
+    loanTaeg: null, loanDurationMonths: null, loanDeferralMonths: null, loanStartDate: null,
+    institution: null, holdings: [], history: [],
+  };
+
+  it("says where the year's change starts: 1 January, or the first month there is", () => {
+    const fromDec = build(["resume"], { ...payload(), yearChange: { startMonth: "2025-12", startCents: 1, endCents: 2 } });
+    expect(row(fromDec, "YEARCHANGESTART")).toEqual(["| YEARCHANGESTART | YEARCHANGEFROMJANUARY |"]);
+    const fromMarch = build(["resume"], { ...payload(), yearChange: { startMonth: "2026-03", startCents: 1, endCents: 2 } });
+    expect(row(fromMarch, "YEARCHANGESTART")).toEqual(["| YEARCHANGESTART | FROMMONTH:mars 2026 |"]);
+    expect(build(["resume"], { ...payload(), yearChange: null })).not.toContain("YEARCHANGESTART");
+  });
+
+  it("prints the cash the runway divides, beside the savings it used to", () => {
+    const md = build(["resume"], { ...payload(), runwayMonths: 4, savingsCents: 1_000_00, liquidCents: 6_000_00 });
+    expect(row(md, "LIQUIDAVAILABLE")[0]).toMatch(/6\s?000/);
+    expect(row(md, "SAVINGSAVAILABLE")).toHaveLength(1);
+  });
+
+  it("prints the financial net worth only when there is a car, and says which goal tracks it", () => {
+    expect(build(["resume"])).not.toContain("FINANCIALNETWORTH");
+    const goals = [{ id: "g2", name: "Financier", targetCents: BigInt(10_000_00), targetDate: null, accountId: null, basis: "FINANCIAL" }];
+    const md = build(["resume"], payload({ accounts: [ctoAccount(), car], goals }));
+    // 2 000 of holdings for 100 paid: 0.3 x 1 900 = 570 of latent tax off,
+    // and the car (8 000 less its 3 000 loan) left out.
+    expect(row(md, "FINANCIALNETWORTH")[0].replaceAll(/[\u00a0\u202f]/g, " ")).toBe("| FINANCIALNETWORTH | 1 430 € |");
+    expect(row(md, "GOALBASIS - Financier")).toEqual(["| GOALBASIS - Financier | FINANCIALNETWORTH |"]);
+  });
+});
+
+function ctoAccount() {
+  return {
+    id: "cto", name: "CTO", type: "INVESTMENT", investmentSubtype: "CTO",
+    investmentStartDate: new Date("2024-01-01T00:00:00.000Z"),
+    taxTreatment: "TAXABLE" as const, taxRatePct: 0.3, dividendsAlreadyNet: false,
+    interestRatePct: null, manualValueCents: null, liabilityCents: null,
+    syncId: null, loanAmountCents: null, loanTaeg: null, loanDurationMonths: null,
+    loanDeferralMonths: null, loanStartDate: null,
+    institution: { name: "Trade Republic" },
+    holdings: [{
+      ticker: "US0378331005", name: "Apple", quantity: new Decimal(10),
+      lastPriceCents: BigInt(200_00), costBasisCents: BigInt(100_00),
+    }],
+    history: [],
+  };
+}

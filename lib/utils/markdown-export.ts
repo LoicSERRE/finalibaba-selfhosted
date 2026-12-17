@@ -32,6 +32,10 @@ export type ExportFormat = {
   longDate(date: Date): string;
   /** "22 avr. 2026" / "Apr 22, 2026". */
   shortDate(date: Date): string;
+  /** "17 décembre 2026 à 14:05" / "December 17, 2026 at 2:05 PM". */
+  dateTime(date: Date): string;
+  /** "mars 2026" / "March 2026", for a UTC month start. */
+  monthYear(date: Date): string;
 };
 
 export function exportFormat(intlLocale: string): ExportFormat {
@@ -75,6 +79,8 @@ export function exportFormat(intlLocale: string): ExportFormat {
       new Intl.DateTimeFormat(intlLocale, { day: "numeric", month: "long", year: "numeric" }).format(date),
     shortDate: (date) =>
       new Intl.DateTimeFormat(intlLocale, { day: "numeric", month: "short", year: "numeric" }).format(date),
+    dateTime: (date) => new Intl.DateTimeFormat(intlLocale, { dateStyle: "long", timeStyle: "short" }).format(date),
+    monthYear: (date) => new Intl.DateTimeFormat(intlLocale, { month: "long", year: "numeric", timeZone: "UTC" }).format(date),
   };
 }
 
@@ -88,6 +94,15 @@ function foldForMatch(text: string): string {
  * and the Trade Republic sync names its accounts after exactly those
  * ("PEA", "CTO", "Crypto") - which printed "PEA (PEA)" and "PEA - PEA".
  */
+/**
+ * The line both exports print under their title (v2.24): when the data was
+ * last recorded, so two files can be checked against the same instant. None
+ * without a snapshot to name, so an export with nothing new stays as it was.
+ */
+export function dataAsOfLines(asOf: string | null | undefined, label: (when: string) => string, f: ExportFormat): string[] {
+  return asOf ? [`> ${label(f.dateTime(new Date(asOf)))}`, ""] : [];
+}
+
 export function nameMentions(name: string, qualifier: string): boolean {
   const q = foldForMatch(qualifier);
   if (q === "") return false;

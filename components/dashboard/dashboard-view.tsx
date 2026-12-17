@@ -38,6 +38,7 @@ export function DashboardView({
   totalPassif,
   totalLiabilities,
   totalLatentTax,
+  unsettledTaxDue,
   delta30,
   hasData,
   history,
@@ -54,6 +55,8 @@ export function DashboardView({
   totalPassif: bigint;
   totalLiabilities: bigint;
   totalLatentTax: bigint;
+  /** Tax owed on realised gains, not settled yet (part of totalPassif). */
+  unsettledTaxDue: bigint;
   delta30: DashboardDelta | null;
   hasData: boolean;
   history: DashboardHistoryPoint[];
@@ -139,6 +142,9 @@ export function DashboardView({
                 )}
                 {totalLatentTax > BigInt(0) && (
                   <p className="text-xs text-[var(--muted)] amount">{t("dashboard.latentTax")} {formatCurrency(totalLatentTax, 0)}</p>
+                )}
+                {unsettledTaxDue > BigInt(0) && (
+                  <p className="text-xs text-[var(--muted)] amount">{t("dashboard.taxDue")} {formatCurrency(unsettledTaxDue, 0)}</p>
                 )}
               </div>
             )}

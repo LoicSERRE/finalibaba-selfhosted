@@ -12,7 +12,10 @@ import { buildMarkdown, type Section, type AnalyticsExportStrings } from "@/lib/
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function ExportAnalyticsButton({ data }: Readonly<{ data: AnalyticsExportData }>) {
+export function ExportAnalyticsButton({
+  data,
+  dataAsOf,
+}: Readonly<{ data: AnalyticsExportData; /** ISO, see lib/services/data-as-of.ts. */ dataAsOf: string | null }>) {
   const t = useTranslations("exportAnalytics");
   const intlLocale = localeToIntl(useLocale());
 
@@ -66,10 +69,12 @@ export function ExportAnalyticsButton({ data }: Readonly<{ data: AnalyticsExport
       financing: t("sectionFinancing"),
       history: t("mdHistory"),
       netWorthAfterTax: t("mdNetWorthAfterTax"),
+      netWorthBeforeTax: t("mdNetWorthBeforeTax"),
       netWorth: t("mdNetWorth"),
       gross: t("mdGross"),
       debts: t("mdDebts"),
       taxes: t("mdTaxes"),
+      taxDue: t("mdTaxDue"),
       investedRate: t("mdInvestedRate"),
       savingsRate: t("mdSavingsRate"),
       salary: t("mdSalary"),
@@ -122,12 +127,26 @@ export function ExportAnalyticsButton({ data }: Readonly<{ data: AnalyticsExport
       goalFmt: (amount, pct) => t("mdGoalFmt", { amount, pct }),
       summaryLine: (params) => t("mdSummaryLine", params),
       cagrSuffix: (cagr) => t("mdCagrSuffix", { cagr }),
+      gainsBreakdownLine: (params) => t("mdGainsBreakdownLine", params),
       passiveLine: (params) => t("mdPassiveLine", params),
       passiveMissingRates: (params) => t("mdPassiveMissingRates", params),
       passiveWeightedRate: (params) => t("mdPassiveWeightedRate", params),
       passiveYearEndEstimate: (params) => t("mdPassiveYearEndEstimate", params),
+      twrLine: (params) => t("mdTwrLine", params),
+      twrAnnualSuffix: (annual) => t("mdTwrAnnualSuffix", { annual }),
+      xirrLine: (rate) => t("mdXirrLine", { rate }),
+      xirrIncompleteLine: (params) => t("mdXirrIncompleteLine", params),
+      sameFlowsHeading: (since) => t("mdSameFlowsHeading", { since }),
+      colCumulative: t("mdColCumulative"),
+      dataAsOf: (when) => t("mdDataAsOf", { when }),
+      liquidAvailable: t("mdLiquidAvailable"),
+      yearChangeStart: t("mdYearChangeStart"),
+      financialNetWorth: t("mdFinancialNetWorth"),
+      goalBasis: t("mdGoalBasis"),
+      yearChangeFromJanuary: t("mdYearChangeFromJanuary"),
+      yearChangeFromMonth: (month) => t("mdYearChangeFromMonth", { month }),
     };
-    const md = buildMarkdown(data, selected, s, intlLocale);
+    const md = buildMarkdown(data, selected, s, intlLocale, dataAsOf);
     downloadFile(md, t("mdFileName"));
     setOpen(false);
   }

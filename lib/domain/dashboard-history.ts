@@ -43,6 +43,7 @@ function addToBucket(
 ): void {
   if (type === "SAVINGS") buckets.savings += value;
   else if (type === "CHECKING" || type === "MEAL_VOUCHER") buckets.cash += value;
+  else if (type === "EMPLOYEE_SAVINGS") buckets.employeeSavings += value;
   else if (type === "INVESTMENT") buckets.investments += value;
   else if (type === "CRYPTO") buckets.crypto += value;
   else if (type === "REAL_ESTATE") buckets.realEstate += clampedEquity(value, liabMap.get(accountId) ?? BigInt(0));
@@ -91,7 +92,7 @@ function walkDailyBalances(
     // counterpart).
     const buckets: Record<string, bigint> = {
       cash: BigInt(0), savings: BigInt(0), investments: BigInt(0),
-      crypto: BigInt(0), realEstate: BigInt(0), auto: BigInt(0), companies: BigInt(0),
+      crypto: BigInt(0), realEstate: BigInt(0), auto: BigInt(0), companies: BigInt(0), employeeSavings: BigInt(0),
     };
     for (const [id, v] of running) {
       gross += v;
@@ -126,7 +127,7 @@ function withCompanyShares(
   const shareValues = sharesOn(days, shares);
   const empty = (): Record<string, bigint> => ({
     cash: BigInt(0), savings: BigInt(0), investments: BigInt(0),
-    crypto: BigInt(0), realEstate: BigInt(0), auto: BigInt(0), companies: BigInt(0),
+    crypto: BigInt(0), realEstate: BigInt(0), auto: BigInt(0), companies: BigInt(0), employeeSavings: BigInt(0),
   });
   const mergedHistory: HistoryRaw = [];
   const mergedAllocation: AllocationHistoryRaw = [];
@@ -220,6 +221,7 @@ export function buildDashboardHistory(
       realEstate: Number(buckets.realEstate),
       auto: Number(buckets.auto),
       companies: Number(buckets.companies),
+      employeeSavings: Number(buckets.employeeSavings ?? BigInt(0)),
     };
   });
 

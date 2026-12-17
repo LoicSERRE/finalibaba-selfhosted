@@ -70,7 +70,19 @@ describe("computeAnalytics with market data, pinned whole", () => {
     expect(calendar.some((r) => r.isPast)).toBe(true);
     expect(calendar.some((r) => r.isSoon)).toBe(true);
     expect(calendar.some((r) => r.exDividendDate !== null && !r.isPast && !r.isSoon)).toBe(true);
-    expect(result.benchmarkCAGRs?.cac40).toEqual(expect.any(Number));
+    // The index comparison runs over the time-weighted return's window
+    // (v2.24), which needs investment balances the fixture does not carry.
+    const withHistory = computeAnalytics({
+      ...INPUT_WITH_MARKET_DATA,
+      allBalances: [
+        ...INPUT_WITH_MARKET_DATA.allBalances,
+        { accountId: "cto", recordedAt: new Date("2024-07-01T12:00:00.000Z"), balanceCents: BigInt(2_000_00) },
+        { accountId: "cto", recordedAt: new Date("2026-07-27T12:00:00.000Z"), balanceCents: BigInt(2_600_00) },
+        { accountId: "pea", recordedAt: new Date("2024-07-01T12:00:00.000Z"), balanceCents: BigInt(1_000_00) },
+        { accountId: "cry", recordedAt: new Date("2024-07-01T12:00:00.000Z"), balanceCents: BigInt(500_00) },
+      ],
+    });
+    expect(withHistory.benchmarkCAGRs?.cac40).toEqual(expect.any(Number));
   });
 });
 

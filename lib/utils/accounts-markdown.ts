@@ -6,7 +6,7 @@
  * buildMarkdown at 30 cyclomatic complexity, and it was sitting inside a
  * component where nothing could test it.
  */
-import { exportFormat, nameMentions } from "@/lib/utils/markdown-export";
+import { dataAsOfLines, exportFormat, nameMentions } from "@/lib/utils/markdown-export";
 import type {
   FiatAccountExport,
   InvestAccountExport,
@@ -20,6 +20,8 @@ import { baseCurrency } from "@/lib/utils/base-currency";
 
 export type ExportStrings = {
   title: string;
+  /** v2.24: "Data as of <instant>", the line under the title. */
+  dataAsOf: (when: string) => string;
   cash: string;
   investments: string;
   realEstate: string;
@@ -84,11 +86,13 @@ export function buildMarkdown(
   automobiles: AutomobileAccountExport[],
   loans: LoanAccountExport[],
   s: ExportStrings,
-  intlLocale: string
+  intlLocale: string,
+  /** ISO instant the data was last recorded (lib/services/data-as-of.ts). */
+  dataAsOf?: string | null
 ): string {
   const f = exportFormat(intlLocale);
   const item = (label: string, value: string) => `- ${s.field(label, value)}`;
-  const lines: string[] = [`# ${s.title} - ${f.longDate(new Date())}`, ""];
+  const lines: string[] = [`# ${s.title} - ${f.longDate(new Date())}`, "", ...dataAsOfLines(dataAsOf, s.dataAsOf, f)];
 
   if (fiat.length > 0) {
     lines.push(`## ${s.cash}`, "");
