@@ -94,20 +94,23 @@ const abs = (cents: bigint) => (cents < BigInt(0) ? -cents : cents);
  * count it; a transfer when it lands on an investment account, or is a PEA
  * pay-in (whose destination is the PEA); a dividend, a fee or a tax never.
  */
+function flowOf(tx: FlowTransaction, amountCents: bigint): ExternalFlow[] {
+  return [{ date: tx.date, amountCents }];
+}
+
 function confirmedFlow(tx: FlowTransaction, portfolioAccountIds: ReadonlySet<string>): ExternalFlow[] {
   const inPortfolio = portfolioAccountIds.has(tx.accountId);
-  const flow = (amountCents: bigint) => [{ date: tx.date, amountCents }];
   switch (tx.flowKindOverride) {
     case "EXTERNAL_DEPOSIT":
-      return flow(abs(tx.amountCents));
+      return flowOf(tx, abs(tx.amountCents));
     case "EXTERNAL_WITHDRAWAL":
-      return flow(-abs(tx.amountCents));
+      return flowOf(tx, -abs(tx.amountCents));
     case "BUY":
     case "SELL":
-      return inPortfolio ? [] : flow(-tx.amountCents);
+      return inPortfolio ? [] : flowOf(tx, -tx.amountCents);
     case "INTERNAL_TRANSFER":
-      if (inPortfolio) return flow(tx.amountCents);
-      return isPeaPayIn(tx) ? flow(-tx.amountCents) : [];
+      if (inPortfolio) return flowOf(tx, tx.amountCents);
+      return isPeaPayIn(tx) ? flowOf(tx, -tx.amountCents) : [];
     default:
       return [];
   }

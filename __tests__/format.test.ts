@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { localeToIntl, formatCurrency, formatPercent, parseCents, centsToEuro } from "@/lib/utils/format";
+import { localeToIntl, formatCurrency, formatSignedCurrency, formatPercent, parseCents, centsToEuro } from "@/lib/utils/format";
 
 describe("localeToIntl", () => {
   it("maps 'en' to en-US and everything else to fr-FR", () => {
     expect(localeToIntl("en")).toBe("en-US");
     expect(localeToIntl("fr")).toBe("fr-FR");
     expect(localeToIntl("es")).toBe("fr-FR"); // unsupported locale falls back to the default, not a crash
+  });
+});
+
+describe("formatSignedCurrency", () => {
+  it("shows a gain with its plus sign and a loss with its minus", () => {
+    expect(formatSignedCurrency(BigInt(12_345), 0).replace(/\s/g, " ")).toBe("+123 €");
+    expect(formatSignedCurrency(BigInt(0), 0).replace(/\s/g, " ")).toBe("+0 €");
+    expect(formatSignedCurrency(BigInt(-12_345)).replace(/\s/g, " ")).toBe("-123,45 €");
   });
 });
 

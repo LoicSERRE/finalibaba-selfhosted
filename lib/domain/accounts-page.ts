@@ -263,8 +263,8 @@ export interface AutomobileRow {
   financingPct: number;
 }
 
-export function computeAutomobileRow(a: AutomobileInput, now: Date = new Date()): AutomobileRow {
-  const value = depreciatedValueCents({ ...a, type: "AUTOMOBILE" }, now);
+export function computeAutomobileRow(a: AutomobileInput, now?: Date): AutomobileRow {
+  const value = depreciatedValueCents({ ...a, type: "AUTOMOBILE" }, now ?? new Date());
   const purchasePrice = a.purchasePriceCents ?? BigInt(0);
   const liability = a.liabilityCents ?? BigInt(0);
   const depreciation = purchasePrice > BigInt(0) ? value - purchasePrice : null;

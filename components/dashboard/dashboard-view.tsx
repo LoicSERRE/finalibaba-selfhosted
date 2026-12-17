@@ -31,6 +31,25 @@ function entryHref(entry: { id: string; type: string }): string {
   return entry.type === COMPANY_ENTRY_TYPE ? `/companies/${entry.id}` : `/accounts/${entry.id}`;
 }
 
+/** What the liabilities are made of, in the order of `amounts`; a zero line is left out. */
+const PASSIF_LINES = ["dashboard.debts", "dashboard.latentTax", "dashboard.taxDue"];
+
+interface PassifBreakdownProps {
+  t: T;
+  amounts: readonly bigint[];
+}
+
+function PassifBreakdown({ t, amounts }: Readonly<PassifBreakdownProps>) {
+  const shown = PASSIF_LINES.map((key, i) => ({ key, cents: amounts[i] })).filter((line) => line.cents > BigInt(0));
+  return (
+    <div className="mt-0.5 space-y-0.5">
+      {shown.map((line) => (
+        <p key={line.key} className="text-xs text-[var(--muted)] amount">{t(line.key)} {formatCurrency(line.cents, 0)}</p>
+      ))}
+    </div>
+  );
+}
+
 export function DashboardView({
   t,
   netWorth,
@@ -136,17 +155,7 @@ export function DashboardView({
               {formatCurrency(totalPassif, 0)}
             </p>
             {totalPassif > BigInt(0) && (
-              <div className="mt-0.5 space-y-0.5">
-                {totalLiabilities > BigInt(0) && (
-                  <p className="text-xs text-[var(--muted)] amount">{t("dashboard.debts")} {formatCurrency(totalLiabilities, 0)}</p>
-                )}
-                {totalLatentTax > BigInt(0) && (
-                  <p className="text-xs text-[var(--muted)] amount">{t("dashboard.latentTax")} {formatCurrency(totalLatentTax, 0)}</p>
-                )}
-                {unsettledTaxDue > BigInt(0) && (
-                  <p className="text-xs text-[var(--muted)] amount">{t("dashboard.taxDue")} {formatCurrency(unsettledTaxDue, 0)}</p>
-                )}
-              </div>
+              <PassifBreakdown t={t} amounts={[totalLiabilities, totalLatentTax, unsettledTaxDue]} />
             )}
           </div>
         </div>

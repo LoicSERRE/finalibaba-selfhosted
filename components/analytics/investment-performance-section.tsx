@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/utils/format";
+import { formatCurrency, formatSignedCurrency } from "@/lib/utils/format";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import type { InvestPerfRow } from "@/lib/domain/analytics";
 import type { getTranslations } from "next-intl/server";
@@ -72,14 +72,14 @@ export function InvestmentPerformanceSection({
         <div>
           <p className="text-xs text-[var(--muted)] mb-1">{t("performance.grossGain")}</p>
           <p className={`text-lg font-semibold tabular-nums ${totalGain >= BigInt(0) ? "text-[var(--positive)]" : "text-[var(--negative)]"} amount`}>
-            {totalGain >= BigInt(0) ? "+" : ""}{formatCurrency(totalGain, 0)}
+            {formatSignedCurrency(totalGain, 0)}
           </p>
-          {investTotalRealizedGain !== BigInt(0) && (
+          {investTotalRealizedGain === BigInt(0) ? null : (
             <p className="text-xs text-[var(--muted)] mt-0.5">
               {t("performance.latentPart")}{" "}
-              <span className="amount">{investTotalGain >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalGain, 0)}</span>
+              <span className="amount">{formatSignedCurrency(investTotalGain, 0)}</span>
               {" · "}{t("performance.realizedPart")}{" "}
-              <span className="amount">{investTotalRealizedGain >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalRealizedGain, 0)}</span>
+              <span className="amount">{formatSignedCurrency(investTotalRealizedGain, 0)}</span>
             </p>
           )}
           <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -94,7 +94,7 @@ export function InvestmentPerformanceSection({
         <div>
           <p className="text-xs text-[var(--muted)] mb-1">{t("performance.netGain")}</p>
           <p className={`text-lg font-semibold tabular-nums ${investTotalGainNet >= BigInt(0) ? "text-[var(--positive)]" : "text-[var(--negative)]"} amount`}>
-            {investTotalGainNet >= BigInt(0) ? "+" : ""}{formatCurrency(investTotalGainNet, 0)}
+            {formatSignedCurrency(investTotalGainNet, 0)}
           </p>
           {investTotalTax > BigInt(0) && (
             <p className="text-xs text-[var(--muted)] mt-0.5 amount">
@@ -143,7 +143,7 @@ export function InvestmentPerformanceSection({
                   </td>
                   <td className="py-3 px-2 text-right tabular-nums">
                     <span className={row.gain >= BigInt(0) ? "amount text-[var(--positive)]" : "amount text-[var(--negative)]"}>
-                      {row.gain >= BigInt(0) ? "+" : ""}{formatCurrency(row.gain, 0)}
+                      {formatSignedCurrency(row.gain, 0)}
                     </span>
                     <span className="block text-xs text-[var(--muted)]">
                       {row.returnPct >= 0 ? "+" : ""}{row.returnPct.toFixed(1)}%
@@ -151,7 +151,7 @@ export function InvestmentPerformanceSection({
                   </td>
                   <td className="hidden sm:table-cell py-3 px-2 text-right tabular-nums">
                     <span className={row.gainNet >= BigInt(0) ? "amount text-[var(--positive)]" : "amount text-[var(--negative)]"}>
-                      {row.gainNet >= BigInt(0) ? "+" : ""}{formatCurrency(row.gainNet, 0)}
+                      {formatSignedCurrency(row.gainNet, 0)}
                     </span>
                   </td>
                   <td className="hidden sm:table-cell py-3 pl-2 text-right tabular-nums">

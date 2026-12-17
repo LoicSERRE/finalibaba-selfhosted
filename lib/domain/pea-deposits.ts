@@ -42,7 +42,37 @@ export interface PeaDeposits {
   since: Date | null;
 }
 
+export interface PeaDepositsResult {
+  byAccount: PeaDeposits[];
+  /** Pay-ins debited on a cash account whose PEA could not be told apart. */
+  unattributedCents: bigint;
+}
+
+interface Running {
+  cents: bigint;
+  since: Date | null;
+}
+
 const ZERO = BigInt(0);
+
+function addPayIn(total: Running, cents: bigint, date: Date): void {
+  total.cents += cents;
+  if (total.since === null || total.since.getTime() > date.getTime()) total.since = date;
+}
+
+function ceilingOf(accountId: string, total: Running): PeaDeposits {
+  const left = PEA_DEPOSIT_CEILING_CENTS - total.cents;
+  return { accountId, depositedCents: total.cents, remainingCents: left > ZERO ? left : ZERO, overCeiling: ZERO > left, since: total.since };
+}
+
+/** Each institution's one PEA, null where it holds two (the attribution would be a guess). */
+function peaOfEachInstitution(peas: readonly PeaAccountInput[]): Map<string, string | null> {
+  const result = new Map<string, string | null>();
+  for (const pea of peas) {
+    if (pea.institutionId !== null) result.set(pea.institutionId, result.has(pea.institutionId) ? null : pea.id);
+  }
+  return result;
+}
 
 function isPea(account: PeaAccountInput): boolean {
   return account.type === "INVESTMENT" && account.investmentSubtype === "PEA";
@@ -52,43 +82,28 @@ export function peaDeposits(
   transactions: readonly FlowTransaction[],
   accounts: readonly PeaAccountInput[],
   portfolioAccountIds: ReadonlySet<string>,
-): { byAccount: PeaDeposits[]; unattributedCents: bigint } {
+): PeaDepositsResult {
   const peas = accounts.filter(isPea);
   const peaIds = new Set(peas.map((a) => a.id));
   const institutionOf = new Map(accounts.map((a) => [a.id, a.institutionId]));
-  const peaOfInstitution = new Map<string, string | null>();
-  for (const pea of peas) {
-    if (pea.institutionId === null) continue;
-    // A second PEA at the same institution makes the attribution a guess.
-    peaOfInstitution.set(pea.institutionId, peaOfInstitution.has(pea.institutionId) ? null : pea.id);
-  }
-
-  const totals = new Map<string, { cents: bigint; since: Date | null }>(peas.map((a) => [a.id, { cents: ZERO, since: null }]));
+  const peaOfInstitution = peaOfEachInstitution(peas);
+  const totals = new Map<string, Running>();
+  for (const pea of peas) totals.set(pea.id, { cents: ZERO, since: null });
   let unattributedCents = ZERO;
-  const add = (accountId: string, cents: bigint, date: Date) => {
-    const t = totals.get(accountId)!;
-    t.cents += cents;
-    if (t.since === null || date < t.since) t.since = date;
-  };
 
   for (const tx of transactions) {
     const { kind } = classifyFlow(tx, portfolioAccountIds);
     if (peaIds.has(tx.accountId)) {
-      if (tx.amountCents > ZERO && (kind === "INTERNAL_TRANSFER" || kind === "EXTERNAL_DEPOSIT")) add(tx.accountId, tx.amountCents, tx.date);
+      if (tx.amountCents > ZERO && (kind === "INTERNAL_TRANSFER" || kind === "EXTERNAL_DEPOSIT")) addPayIn(totals.get(tx.accountId)!, tx.amountCents, tx.date);
       continue;
     }
     // A pay-in debited elsewhere: only the broker's own PEA pay-in rows say where it went.
     if (kind !== "INTERNAL_TRANSFER" || !isPeaPayIn(tx) || tx.amountCents >= ZERO) continue;
-    const institution = institutionOf.get(tx.accountId) ?? null;
-    const pea = institution === null ? null : (peaOfInstitution.get(institution) ?? null);
+    const pea = peaOfInstitution.get(institutionOf.get(tx.accountId) ?? "") ?? null;
     if (pea === null) unattributedCents += -tx.amountCents;
-    else add(pea, -tx.amountCents, tx.date);
+    else addPayIn(totals.get(pea)!, -tx.amountCents, tx.date);
   }
 
-  const byAccount = peas.map((a) => {
-    const { cents, since } = totals.get(a.id)!;
-    const left = PEA_DEPOSIT_CEILING_CENTS - cents;
-    return { accountId: a.id, depositedCents: cents, remainingCents: left > ZERO ? left : ZERO, overCeiling: left < ZERO, since };
-  });
+  const byAccount = peas.map((a) => ceilingOf(a.id, totals.get(a.id)!));
   return { byAccount, unattributedCents };
 }
