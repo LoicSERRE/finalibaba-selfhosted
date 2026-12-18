@@ -17,7 +17,13 @@ type AlertRuleKind =
   | "HOLDING_PRICE"
   | "UNREALIZED_GAIN"
   | "REBALANCING_DRIFT"
-  | "NEW_TRANSACTION";
+  | "NEW_TRANSACTION"
+  | "DRAWDOWN_FROM_PEAK"
+  | "CATEGORY_SHARE"
+  | "AGGREGATE_BALANCE"
+  | "SCHEDULED_REMINDER"
+  | "DCA_EXECUTION_COUNT"
+  | "EXTERNAL_INDICATOR";
 
 type AlertRuleRow = {
   id: string;
@@ -31,7 +37,25 @@ type AlertRuleRow = {
   gainUnit: "PERCENT" | "AMOUNT" | null;
   gainThresholdPct: number | null;
   transactionDirection: "DEBIT" | "CREDIT" | null;
+  // The v2.26 kinds' fields (optional: the rows of the earlier kinds in tests
+  // and fixtures predate them).
+  marketIndex?: "MSCI_WORLD" | "SP500" | "CAC40" | null;
+  levelsPct?: number[];
+  indicator?: "BTC_MVRV_ZSCORE" | null;
+  shareCategory?: string | null;
+  minPct?: number | null;
+  maxPct?: number | null;
+  reminderSource?: "FIXED_DATE" | "PEA_FIFTH_ANNIVERSARY" | null;
+  reminderMonth?: number | null;
+  reminderDay?: number | null;
+  leadDays?: number | null;
+  minCount?: number | null;
+  dcaPeriod?: "MONTH" | "QUARTER" | "YEAR" | null;
+  accounts?: { id: string; name: string }[];
+  basketHoldings?: { id: string; ticker: string; name: string | null }[];
 };
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
 
 export type { AlertRuleKind, AlertRuleRow };
@@ -58,47 +82,107 @@ const accountName = (rule: AlertRuleRow) => rule.account?.name ?? "?";
 const holdingName = (rule: AlertRuleRow) => rule.holding?.name ?? rule.holding?.ticker ?? "?";
 const thresholdAmount = (rule: AlertRuleRow) => formatCurrency(rule.balanceThresholdCents ?? BigInt(0));
 
-// Kept separate from the JSX below to stay under the sonarjs
-// cognitive-complexity gate now that there are 8 kinds to label.
-export function ruleLabel(rule: AlertRuleRow, t: (key: string, vars?: Record<string, string | number>) => string): string {
-  switch (rule.kind) {
-    case "ACCOUNT_BALANCE":
-      return t("ruleAccountBalance", {
-        account: accountName(rule),
-        threshold: thresholdAmount(rule),
-      });
-    case "ACCOUNT_OVERDRAFT":
-      return t("ruleAccountOverdraft", { account: accountName(rule) });
-    case "INVESTMENT_VALUE":
-      return t("ruleInvestmentValue", {
-        account: accountName(rule),
-        threshold: thresholdAmount(rule),
-      });
-    case "HOLDING_PRICE":
-      return t("ruleHoldingPrice", {
-        ticker: holdingName(rule),
-        threshold: thresholdAmount(rule),
-      });
-    case "REBALANCING_DRIFT":
-      return t("ruleRebalancingDrift", {
-        ticker: holdingName(rule),
-        threshold: `${rule.gainThresholdPct ?? 0} pts`,
-      });
-    case "UNREALIZED_GAIN":
-      return t("ruleUnrealizedGain", {
-        scope: rule.account?.name ?? t("gainAllAccounts"),
-        threshold: rule.gainUnit === "PERCENT" ? `${rule.gainThresholdPct ?? 0} %` : thresholdAmount(rule),
-      });
-    case "NEW_TRANSACTION": {
-      const scope = rule.account?.name ?? t("newTransactionAllAccounts");
-      const direction = t(DIRECTION_KEYS[rule.transactionDirection ?? "BOTH"]);
-      const minimum = rule.balanceThresholdCents !== null ? formatCurrency(rule.balanceThresholdCents) : null;
-      return minimum
-        ? t("ruleNewTransactionWithMinimum", { scope, direction, minimum })
-        : t("ruleNewTransaction", { scope, direction });
-    }
-    case "BUDGET_OVERRUN":
-    default:
-      return t("ruleBudgetOverrun", { category: rule.category?.name ?? "?" });
-  }
+const INDEX_KEYS = { MSCI_WORLD: "indexMsciWorld", SP500: "indexSp500", CAC40: "indexCac40" } as const;
+const PERIOD_KEYS = { MONTH: "periodMonth", QUARTER: "periodQuarter", YEAR: "periodYear" } as const;
+const levels = (rule: AlertRuleRow) => (rule.levelsPct ?? []).join(" / ");
+
+function shareTarget(rule: AlertRuleRow, t: Translate): string {
+  if (rule.shareCategory) return t("shareCategories." + rule.shareCategory);
+  const names = (rule.basketHoldings ?? []).map((h) => h.name ?? h.ticker);
+  return names.length > 0 ? names.join(", ") : "?";
+}
+
+function shareLabel(rule: AlertRuleRow, t: Translate): string {
+  const target = shareTarget(rule, t);
+  const min = rule.minPct ?? null;
+  const max = rule.maxPct ?? null;
+  if (min !== null && max !== null) return t("ruleShareRange", { target, min, max });
+  return min !== null ? t("ruleShareMin", { target, min }) : t("ruleShareMax", { target, max: max ?? 0 });
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, "0");
+
+function reminderLabel(rule: AlertRuleRow, t: Translate): string {
+  const lead = rule.leadDays ? t("reminderLead", { days: rule.leadDays }) : "";
+  if (rule.reminderSource === "PEA_FIFTH_ANNIVERSARY") return t("ruleReminderPea", { account: accountName(rule), lead });
+  const date = twoDigits(rule.reminderDay ?? 1) + "/" + twoDigits(rule.reminderMonth ?? 1);
+  return t("ruleReminderDate", { date, lead });
+}
+
+function drawdownLabel(rule: AlertRuleRow, t: Translate): string {
+  const target = rule.marketIndex ? t(INDEX_KEYS[rule.marketIndex]) : holdingName(rule);
+  return t("ruleDrawdown", { target, levels: levels(rule) });
+}
+
+function aggregateLabel(rule: AlertRuleRow, t: Translate): string {
+  const names = (rule.accounts ?? []).map((a) => a.name);
+  return t("ruleAggregateBalance", { accounts: names.length > 0 ? names.join(", ") : "?", threshold: thresholdAmount(rule) });
+}
+
+function dcaLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleDcaCount", { ticker: holdingName(rule), count: rule.minCount ?? 0, period: t(PERIOD_KEYS[rule.dcaPeriod ?? "MONTH"]) });
+}
+
+function indicatorLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleIndicator", { levels: levels(rule) });
+}
+
+function accountBalanceLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleAccountBalance", { account: accountName(rule), threshold: thresholdAmount(rule) });
+}
+
+function overdraftLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleAccountOverdraft", { account: accountName(rule) });
+}
+
+function investmentValueLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleInvestmentValue", { account: accountName(rule), threshold: thresholdAmount(rule) });
+}
+
+function holdingPriceLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleHoldingPrice", { ticker: holdingName(rule), threshold: thresholdAmount(rule) });
+}
+
+function driftLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleRebalancingDrift", { ticker: holdingName(rule), threshold: (rule.gainThresholdPct ?? 0) + " pts" });
+}
+
+function unrealizedGainLabel(rule: AlertRuleRow, t: Translate): string {
+  const threshold = rule.gainUnit === "PERCENT" ? (rule.gainThresholdPct ?? 0) + " %" : thresholdAmount(rule);
+  return t("ruleUnrealizedGain", { scope: rule.account?.name ?? t("gainAllAccounts"), threshold });
+}
+
+function newTransactionLabel(rule: AlertRuleRow, t: Translate): string {
+  const scope = rule.account?.name ?? t("newTransactionAllAccounts");
+  const direction = t(DIRECTION_KEYS[rule.transactionDirection ?? "BOTH"]);
+  if (rule.balanceThresholdCents === null) return t("ruleNewTransaction", { scope, direction });
+  return t("ruleNewTransactionWithMinimum", { scope, direction, minimum: formatCurrency(rule.balanceThresholdCents) });
+}
+
+function budgetOverrunLabel(rule: AlertRuleRow, t: Translate): string {
+  return t("ruleBudgetOverrun", { category: rule.category?.name ?? "?" });
+}
+
+// One function per kind, looked up rather than switched on: a switch over 14
+// kinds was a function whose complexity grew with every kind added.
+const LABELS: Record<AlertRuleKind, (rule: AlertRuleRow, t: Translate) => string> = {
+  ACCOUNT_BALANCE: accountBalanceLabel,
+  ACCOUNT_OVERDRAFT: overdraftLabel,
+  INVESTMENT_VALUE: investmentValueLabel,
+  HOLDING_PRICE: holdingPriceLabel,
+  REBALANCING_DRIFT: driftLabel,
+  UNREALIZED_GAIN: unrealizedGainLabel,
+  NEW_TRANSACTION: newTransactionLabel,
+  BUDGET_OVERRUN: budgetOverrunLabel,
+  DRAWDOWN_FROM_PEAK: drawdownLabel,
+  CATEGORY_SHARE: shareLabel,
+  AGGREGATE_BALANCE: aggregateLabel,
+  SCHEDULED_REMINDER: reminderLabel,
+  DCA_EXECUTION_COUNT: dcaLabel,
+  EXTERNAL_INDICATOR: indicatorLabel,
+};
+
+/** The sentence a rule shows in the list; an unknown kind reads as a budget rule, as before. */
+export function ruleLabel(rule: AlertRuleRow, t: Translate): string {
+  return (LABELS[rule.kind] ?? budgetOverrunLabel)(rule, t);
 }

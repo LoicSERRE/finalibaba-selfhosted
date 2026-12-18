@@ -59,7 +59,11 @@ export async function GET() {
         orderBy: { label: "asc" },
       }),
       prisma.goal.findMany({ where: { userId: viewer.id }, orderBy: { name: "asc" } }),
-      prisma.alertRule.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "asc" } }),
+      prisma.alertRule.findMany({
+        where: { userId: viewer.id },
+        include: { accounts: { select: { id: true } }, basketHoldings: { select: { id: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
       // Companies they manage or are named in - with their own row only.
       prisma.company.findMany({
         where: { OR: [{ managerUserId: viewer.id }, { associates: { some: { userId: viewer.id } } }] },

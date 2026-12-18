@@ -266,6 +266,21 @@ export type UserExport = {
     gainUnit: string | null;
     gainThresholdPct: number | null;
     transactionDirection: string | null;
+    /** v2.26 kinds' settings (their dedup state, like balanceLastAbove, stays behind). */
+    marketIndex: string | null;
+    levelsPct: number[];
+    indicator: string | null;
+    shareCategory: string | null;
+    minPct: number | null;
+    maxPct: number | null;
+    reminderSource: string | null;
+    reminderMonth: number | null;
+    reminderDay: number | null;
+    leadDays: number | null;
+    minCount: number | null;
+    dcaPeriod: string | null;
+    accountRefs: string[];
+    basketHoldingRefs: string[];
   }[];
 };
 
@@ -502,6 +517,20 @@ export function buildUserExport(input: UserExportInput): UserExport {
       gainUnit: (r.gainUnit as string) ?? null,
       gainThresholdPct: (r.gainThresholdPct as number) ?? null,
       transactionDirection: (r.transactionDirection as string) ?? null,
+      marketIndex: (r.marketIndex as string) ?? null,
+      levelsPct: (r.levelsPct as number[]) ?? [],
+      indicator: (r.indicator as string) ?? null,
+      shareCategory: (r.shareCategory as string) ?? null,
+      minPct: (r.minPct as number) ?? null,
+      maxPct: (r.maxPct as number) ?? null,
+      reminderSource: (r.reminderSource as string) ?? null,
+      reminderMonth: (r.reminderMonth as number) ?? null,
+      reminderDay: (r.reminderDay as number) ?? null,
+      leadDays: (r.leadDays as number) ?? null,
+      minCount: (r.minCount as number) ?? null,
+      dcaPeriod: (r.dcaPeriod as string) ?? null,
+      accountRefs: ((r.accounts as { id: string }[]) ?? []).map((a) => a.id),
+      basketHoldingRefs: ((r.basketHoldings as { id: string }[]) ?? []).map((h) => h.id),
     })),
   };
 }

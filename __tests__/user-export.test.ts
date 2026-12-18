@@ -161,7 +161,13 @@ const INPUT: UserExportInput = {
     },
   ],
   goals: [{ name: "Apport", targetCents: BigInt(8000000), accountRef: null, accountId: null }],
-  alertRules: [{ kind: "ACCOUNT_BALANCE", active: true, accountId: "acc1", balanceThresholdCents: BigInt(100000) }],
+  alertRules: [
+    { kind: "ACCOUNT_BALANCE", active: true, accountId: "acc1", balanceThresholdCents: BigInt(100000) },
+    {
+      kind: "AGGREGATE_BALANCE", active: true, balanceThresholdCents: BigInt(50000), balanceLastAbove: true,
+      accounts: [{ id: "acc1" }, { id: "acc2" }], basketHoldings: [], levelsPct: [],
+    },
+  ],
 };
 
 describe("what a stolen export file yields", () => {
@@ -205,6 +211,13 @@ describe("what the person who made it gets back", () => {
     expect(data.accounts[0].incomeEvents[0].transactionRef).toBe("tx1");
     expect(data.recurringTransactions[0].accountRef).toBe("acc1");
     expect(data.alertRules[0].accountRef).toBe("acc1");
+    expect(data.alertRules[1].accountRefs).toEqual(["acc1", "acc2"]);
+  });
+
+  it("a v2.26 rule's settings, never its dedup state", () => {
+    expect(data.alertRules[1]).toMatchObject({ kind: "AGGREGATE_BALANCE", balanceThresholdCents: "50000", levelsPct: [] });
+    expect(data.alertRules[1]).not.toHaveProperty("balanceLastAbove");
+    expect(data.alertRules[0].accountRefs).toEqual([]);
   });
 
   it("the settings that are settings, minus the ones that are secrets", () => {

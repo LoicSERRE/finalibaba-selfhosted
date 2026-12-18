@@ -77,7 +77,8 @@ function AlertRuleDialog({
       (kind === "INVESTMENT_VALUE" && investmentAccounts.length === 0) ||
       (kind === "HOLDING_PRICE" && holdings.length === 0) ||
       (kind === "REBALANCING_DRIFT" && driftEligibleHoldings.length === 0) ||
-      (kind === "BUDGET_OVERRUN" && categories.length === 0));
+      (kind === "BUDGET_OVERRUN" && categories.length === 0) ||
+      (kind === "DCA_EXECUTION_COUNT" && !holdings.some((h) => h.name)));
 
   return (
     <Dialog
@@ -113,6 +114,12 @@ function AlertRuleDialog({
             { value: "UNREALIZED_GAIN", label: t("kindUnrealizedGain") },
             { value: "BUDGET_OVERRUN", label: t("kindBudgetOverrun") },
             { value: "NEW_TRANSACTION", label: t("kindNewTransaction") },
+            { value: "DRAWDOWN_FROM_PEAK", label: t("kindDrawdown") },
+            { value: "CATEGORY_SHARE", label: t("kindCategoryShare") },
+            { value: "AGGREGATE_BALANCE", label: t("kindAggregateBalance") },
+            { value: "SCHEDULED_REMINDER", label: t("kindScheduledReminder") },
+            { value: "DCA_EXECUTION_COUNT", label: t("kindDcaCount") },
+            { value: "EXTERNAL_INDICATOR", label: t("kindExternalIndicator") },
           ]}
         />
 
