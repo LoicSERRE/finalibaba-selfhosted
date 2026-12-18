@@ -402,6 +402,7 @@ model Account {
   incomeEvents          IncomeEvent[]
   sales                 Sale[]
   alertRules            AlertRule[]
+  aggregateAlertRules   AlertRule[]            @relation("AlertRuleAccounts")
   goals                 Goal[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
@@ -447,6 +448,7 @@ model Holding {
   nativeCostBasisCents BigInt? // cost basis as entered, in `currency` - same null convention
   fxRateToEur          Float? // EUR per 1 unit of `currency`, captured at entry time - null when currency = EUR
   alertRules           AlertRule[]
+  basketAlertRules     AlertRule[]     @relation("AlertRuleBasket")
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
@@ -504,6 +506,46 @@ enum AlertRuleKind {
   UNREALIZED_GAIN
   REBALANCING_DRIFT
   NEW_TRANSACTION
+  // v2.26 - see the AlertRule columns below and dev-docs/alerts.md.
+  DRAWDOWN_FROM_PEAK
+  CATEGORY_SHARE
+  AGGREGATE_BALANCE
+  SCHEDULED_REMINDER
+  DCA_EXECUTION_COUNT
+  EXTERNAL_INDICATOR
+}
+
+// DRAWDOWN_FROM_PEAK on a market index rather than one of the user's holdings.
+enum MarketIndex {
+  MSCI_WORLD
+  SP500
+  CAC40
+}
+
+// SCHEDULED_REMINDER: a day of the year, or the fifth anniversary of a PEA's
+// first pay-in (accountId).
+enum ReminderSource {
+  FIXED_DATE
+  PEA_FIFTH_ANNIVERSARY
+}
+
+// DCA_EXECUTION_COUNT: the period the purchases are counted over.
+enum DcaPeriod {
+  MONTH
+  QUARTER
+  YEAR
+}
+
+// EXTERNAL_INDICATOR: a public figure fetched at check time.
+enum ExternalIndicator {
+  BTC_MVRV_ZSCORE
+}
+
+// CATEGORY_SHARE: where the share stands against its min/max, for edge triggering.
+enum ShareState {
+  BELOW
+  WITHIN
+  ABOVE
 }
 
 enum GainUnit {
@@ -607,6 +649,37 @@ model AlertRule {
   // the user about this transaction," which stays true regardless of a
   // later filter change.
   lastNotifiedTransactionAt DateTime?
+
+  // ── v2.26 kinds. Every column is nullable and read by its own kind only. ──
+  // DRAWDOWN_FROM_PEAK: holdingId or marketIndex; levelsPct are drawdowns in %
+  // (10, 20, 30). EXTERNAL_INDICATOR: levelsPct are the indicator's own values
+  // (0, 3, 5, 7). lastLevelIndex is how many levels the value is at or above;
+  // null = never evaluated, which records it without firing.
+  marketIndex    MarketIndex?
+  levelsPct      Float[]            @default([])
+  lastLevelIndex Int?
+  indicator      ExternalIndicator?
+  // CATEGORY_SHARE: an allocation key (crypto, savings...) or the holdings in
+  // basketHoldings, as a % of gross assets, kept between minPct and maxPct.
+  shareCategory  String?
+  basketHoldings Holding[]          @relation("AlertRuleBasket")
+  minPct         Float?
+  maxPct         Float?
+  lastShareState ShareState?
+  // AGGREGATE_BALANCE: these accounts summed against balanceThresholdCents,
+  // edge-triggered on balanceLastAbove like ACCOUNT_BALANCE.
+  accounts       Account[]          @relation("AlertRuleAccounts")
+  // SCHEDULED_REMINDER: once per occurrence, leadDays before it.
+  reminderSource ReminderSource?
+  reminderMonth  Int?
+  reminderDay    Int?
+  leadDays       Int?
+  lastFiredOn    DateTime?
+  // DCA_EXECUTION_COUNT (holdingId): fewer than minCount executed purchases in
+  // a closed period fires once for that period.
+  minCount          Int?
+  dcaPeriod         DcaPeriod?
+  lastCheckedPeriod String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

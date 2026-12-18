@@ -1,5 +1,6 @@
 /**
- * The eight user-defined `AlertRule` kinds and their per-kind checkers, split
+ * The user-defined `AlertRule` kinds and their per-kind checkers (the six
+ * v2.26 ones in portfolio-rules.ts), split
  * out of app/api/alerts/check/route.ts at v2.10.3. See that route for the four
  * built-in triggers these run alongside. Text moved, nothing else.
  */
@@ -22,26 +23,15 @@ import {
 } from "@/lib/domain/transaction-filters";
 import { amountMagnitudeRanges, type AmountRange } from "@/lib/domain/transactions-ledger";
 import { baseSymbol } from "@/lib/utils/base-currency";
+import { localeToIntl } from "@/lib/utils/format";
+import { computePortfolio } from "@/lib/services/net-worth";
+import { ALERT_RULE_INCLUDE, type AlertRuleWithTargets } from "@/lib/services/alerts/rule-query";
+import { PORTFOLIO_CHECKERS, type RuleContext } from "@/lib/services/alerts/portfolio-rules";
 
-type CustomAlertRule = Awaited<ReturnType<typeof findActiveAlertRules>>[number];
+type CustomAlertRule = AlertRuleWithTargets;
 
 function findActiveAlertRules(userId: string) {
-  return prisma.alertRule.findMany({
-    where: { userId, active: true },
-    include: {
-      account: {
-        include: {
-          history: { orderBy: [{ recordedAt: "desc" }, { id: "desc" }], take: 1 },
-          holdings: true,
-        },
-      },
-      // account.holdings (not just account itself) - REBALANCING_DRIFT needs
-      // every holding in the account to compute this position's own %
-      // weight (see computeHoldingDriftPts), not just its own market value.
-      holding: { include: { account: { include: { holdings: true } } } },
-      category: true,
-    },
-  });
+  return prisma.alertRule.findMany({ where: { userId, active: true }, include: ALERT_RULE_INCLUDE });
 }
 
 // Message text differs between ACCOUNT_BALANCE and ACCOUNT_OVERDRAFT, kept
@@ -432,6 +422,18 @@ function dispatchAlertRuleCheck(
   }
 }
 
+/** The same allocation as the person's dashboard, computed only if a rule asks, and once. */
+function portfolioOnce(userId: string, accountIds: string[], now: Date): RuleContext["portfolio"] {
+  let pending: ReturnType<RuleContext["portfolio"]> | null = null;
+  return () => {
+    pending ??= computePortfolio({ accountIds, shareholderId: userId, intlLocale: localeToIntl("fr"), now }).then(({ result }) => ({
+      allocation: result.allocationRaw,
+      grossCents: Number(result.grossAssets),
+    }));
+    return pending;
+  };
+}
+
 /**
  * User-defined rules (Settings → "Règles d'alerte personnalisées"), a
  * parallel mechanism alongside the 3 fixed triggers above - see
@@ -449,8 +451,13 @@ export async function checkCustomAlertRules(settings: UserSettingsModel, account
     end: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
   };
 
+  const ctx: RuleContext = { settings, accountIds, now, portfolio: portfolioOnce(settings.userId, accountIds, now) };
   const results = await Promise.all(
-    rules.map((rule) => dispatchAlertRuleCheck(rule, settings, period, monthRange, accountIds))
+    rules.map((rule) =>
+      rule.kind in PORTFOLIO_CHECKERS
+        ? PORTFOLIO_CHECKERS[rule.kind as keyof typeof PORTFOLIO_CHECKERS](rule, ctx)
+        : dispatchAlertRuleCheck(rule, settings, period, monthRange, accountIds),
+    ),
   );
 
   return results.filter((id): id is string => id !== null);

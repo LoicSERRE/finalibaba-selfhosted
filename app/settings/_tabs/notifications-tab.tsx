@@ -37,6 +37,7 @@ export async function NotificationsTab({ viewer, isAdmin }: SettingsTabProps) {
       select: {
         id: true,
         name: true,
+        investmentSubtype: true,
         holdings: { select: { id: true, ticker: true, name: true, targetPct: true }, orderBy: { ticker: "asc" } },
       },
       orderBy: { name: "asc" },

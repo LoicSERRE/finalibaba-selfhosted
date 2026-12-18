@@ -20,12 +20,16 @@ import { useTranslations } from "next-intl";
 import { Input, Select } from "@/components/ui/input";
 import { centsToEuro } from "@/lib/utils/format";
 import type { AlertRuleKind, AlertRuleRow } from "@/lib/domain/alert-rule-labels";
+import { isPortfolioRuleKind } from "@/lib/domain/alert-rule-forms";
+import { PortfolioRuleFields } from "@/components/settings/portfolio-rule-fields";
 
 type PickerOption = { id: string; name: string };
 type CategoryOption = { id: string; name: string; budgetCents: bigint | null };
 type InvestmentAccountOption = {
   id: string;
   name: string;
+  // SCHEDULED_REMINDER offers PEAs only for a fifth-anniversary reminder.
+  investmentSubtype?: string | null;
   holdings: { id: string; ticker: string; name: string | null; targetPct: number | null }[];
 };
 // ticker is a real ISIN (see CLAUDE.md's "Automatic categorization"), never
@@ -438,6 +442,19 @@ export function KindFields({
   categories: CategoryOption[];
   t: ReturnType<typeof useTranslations>;
 }>) {
+  if (isPortfolioRuleKind(kind)) {
+    return (
+      <PortfolioRuleFields
+        kind={kind}
+        isEdit={isEdit}
+        rule={rule}
+        allAccounts={allAccounts}
+        investmentAccounts={investmentAccounts}
+        holdings={holdings}
+        t={t}
+      />
+    );
+  }
   switch (kind) {
     case "ACCOUNT_BALANCE":
       return (

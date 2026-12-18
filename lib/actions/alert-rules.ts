@@ -4,6 +4,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getViewer, assertAccountWritable, assertOwned } from "@/lib/auth-context";
 import { parseCents } from "@/lib/utils/format";
+import {
+  isPortfolioRuleKind,
+  parsePortfolioRule,
+  portfolioRuleUpdate,
+  type ParsedPortfolioRule,
+} from "@/lib/domain/alert-rule-forms";
 
 // Real, pre-existing bug found while testing REBALANCING_DRIFT live (the
 // first kind whose demo/dev data actually exercised a holding-linked rule
@@ -25,6 +31,8 @@ export async function getAlertRules() {
       account: { select: { id: true, name: true } },
       holding: { select: { id: true, ticker: true, name: true, account: { select: { id: true, name: true } } } },
       category: { select: { id: true, name: true, budgetCents: true } },
+      accounts: { select: { id: true, name: true }, orderBy: { name: "asc" } },
+      basketHoldings: { select: { id: true, ticker: true, name: true }, orderBy: { ticker: "asc" } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -172,7 +180,54 @@ async function assertRuleTargetsWritable(
   }
 }
 
+async function assertHoldingWritable(viewerId: string, holdingId: string): Promise<{ name: string | null }> {
+  const holding = await prisma.holding.findUnique({ where: { id: holdingId }, select: { accountId: true, name: true } });
+  if (!holding) throw new Error("Position introuvable.");
+  await assertAccountWritable(viewerId, holding.accountId);
+  return holding;
+}
+
+// The v2.26 kinds: every account and holding the rule names, grouped ones
+// included, must be the viewer's; a PEA reminder needs a PEA, and counting a
+// holding's purchases needs its name (purchases are matched on it).
+async function assertPortfolioRuleTargets(viewerId: string, parsed: ParsedPortfolioRule): Promise<void> {
+  const { data } = parsed;
+  for (const accountId of parsed.accountIds) await assertAccountWritable(viewerId, accountId);
+  for (const holdingId of parsed.basketHoldingIds) await assertHoldingWritable(viewerId, holdingId);
+  if (data.accountId) {
+    await assertAccountWritable(viewerId, data.accountId);
+    const account = await prisma.account.findUnique({ where: { id: data.accountId }, select: { investmentSubtype: true } });
+    if (data.reminderSource === "PEA_FIFTH_ANNIVERSARY" && account?.investmentSubtype !== "PEA") {
+      throw new Error("Ce compte n'est pas un PEA.");
+    }
+  }
+  if (data.holdingId) {
+    const holding = await assertHoldingWritable(viewerId, data.holdingId);
+    if (data.kind === "DCA_EXECUTION_COUNT" && !holding.name) throw new Error("Cette position n'a pas de nom à rechercher.");
+  }
+}
+
+async function createPortfolioRule(kind: Parameters<typeof parsePortfolioRule>[0], formData: FormData, message: string | null) {
+  const parsed = parsePortfolioRule(kind, formData, message, parseCents);
+  const viewer = await getViewer();
+  await assertPortfolioRuleTargets(viewer.id, parsed);
+  await prisma.alertRule.create({
+    data: {
+      ...parsed.data,
+      userId: viewer.id,
+      accounts: { connect: parsed.accountIds.map((id) => ({ id })) },
+      basketHoldings: { connect: parsed.basketHoldingIds.map((id) => ({ id })) },
+    },
+  });
+  revalidatePath("/settings");
+}
+
 export async function createAlertRule(formData: FormData) {
+  const kind = (formData.get("kind") as string) || "";
+  if (isPortfolioRuleKind(kind)) {
+    const message = ((formData.get("message") as string) || "").trim() || null;
+    return createPortfolioRule(kind, formData, message);
+  }
   const data = buildCreateData(formData);
   const viewer = await getViewer();
   await assertRuleTargetsWritable(viewer.id, data as Parameters<typeof assertRuleTargetsWritable>[1]);
@@ -260,8 +315,9 @@ export async function updateAlertRule(id: string, formData: FormData) {
   } else if (current.kind === "NEW_TRANSACTION") {
     applyNewTransactionUpdate(data, formData);
   }
+  const portfolioData = isPortfolioRuleKind(current.kind) ? portfolioRuleUpdate(current, formData, parseCents) : {};
 
-  await prisma.alertRule.update({ where: { id }, data });
+  await prisma.alertRule.update({ where: { id }, data: { ...data, ...portfolioData } });
   revalidatePath("/settings");
 }
 

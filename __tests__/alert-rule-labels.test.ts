@@ -124,3 +124,39 @@ describe("a row whose target was deleted out from under it", () => {
     }
   });
 });
+
+describe("the v2.26 kinds name their own target", () => {
+  it("a drawdown names the index, or the holding, and its levels", () => {
+    expect(ruleLabel(rule({ kind: "DRAWDOWN_FROM_PEAK", marketIndex: "CAC40", levelsPct: [10, 20] }), t)).toBe("ruleDrawdown(target=indexCac40,levels=10 / 20)");
+    expect(ruleLabel(rule({ kind: "DRAWDOWN_FROM_PEAK", holding: HOLDING, levelsPct: [15] }), t)).toContain("target=MSCI World");
+  });
+
+  it("a share names its category or its basket, and the bounds it has", () => {
+    expect(ruleLabel(rule({ kind: "CATEGORY_SHARE", shareCategory: "crypto", minPct: 2, maxPct: 8 }), t)).toBe("ruleShareRange(target=shareCategories.crypto,min=2,max=8)");
+    const basket = [{ id: "h1", ticker: "XX0000000001", name: "Gold Fund" }, { id: "h2", ticker: "XX0000000002", name: null }];
+    expect(ruleLabel(rule({ kind: "CATEGORY_SHARE", basketHoldings: basket, maxPct: 10 }), t)).toBe("ruleShareMax(target=Gold Fund, XX0000000002,max=10)");
+    expect(ruleLabel(rule({ kind: "CATEGORY_SHARE", shareCategory: "savings", minPct: 20, maxPct: null }), t)).toContain("ruleShareMin(");
+  });
+
+  it("a combined balance lists its accounts", () => {
+    const label = ruleLabel(rule({ kind: "AGGREGATE_BALANCE", accounts: [{ id: "a", name: "Livret A" }, { id: "b", name: "LDDS" }] }), t);
+    expect(label).toContain("accounts=Livret A, LDDS");
+  });
+
+  it("a reminder gives its day and month, or the PEA, and its lead", () => {
+    expect(ruleLabel(rule({ kind: "SCHEDULED_REMINDER", reminderSource: "FIXED_DATE", reminderMonth: 9, reminderDay: 5, leadDays: 3 }), t)).toBe(
+      "ruleReminderDate(date=05/09,lead=reminderLead(days=3))",
+    );
+    expect(ruleLabel(rule({ kind: "SCHEDULED_REMINDER", reminderSource: "PEA_FIFTH_ANNIVERSARY", leadDays: 0 }), t)).toBe("ruleReminderPea(account=Courant,lead=)");
+  });
+
+  it("a purchase count names the holding, the count and the period", () => {
+    expect(ruleLabel(rule({ kind: "DCA_EXECUTION_COUNT", holding: HOLDING, minCount: 3, dcaPeriod: "QUARTER" }), t)).toBe(
+      "ruleDcaCount(ticker=MSCI World,count=3,period=periodQuarter)",
+    );
+  });
+
+  it("an indicator lists its levels", () => {
+    expect(ruleLabel(rule({ kind: "EXTERNAL_INDICATOR", levelsPct: [0, 3, 5, 7] }), t)).toBe("ruleIndicator(levels=0 / 3 / 5 / 7)");
+  });
+});

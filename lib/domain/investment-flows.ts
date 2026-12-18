@@ -49,11 +49,14 @@ const PENDING_EVENT_TYPES = new Set(["TRADING_SAVINGSPLAN_EXECUTION_PENDING"]);
 const PEA_PAY_IN_EVENT_TYPES = new Set(["PEA_SAVINGS_PLAN_PAY_IN", "PEA_DEPOSIT_DEBIT"]);
 const PLAN_EXECUTED_EVENT_TYPES = new Set(["TRADING_SAVINGSPLAN_EXECUTED", "SAVINGS_PLAN_EXECUTED"]);
 
-function hasLabelSuffix(tx: FlowTransaction, suffix: string): boolean {
+/** What the plan and pay-in checks below read of a transaction. */
+type LabelledEvent = Pick<FlowTransaction, "label" | "sourceEventType">;
+
+function hasLabelSuffix(tx: LabelledEvent, suffix: string): boolean {
   return tx.sourceEventType === null && tx.label.toLowerCase().endsWith(suffix);
 }
 
-export function isPendingPlan(tx: FlowTransaction): boolean {
+export function isPendingPlan(tx: LabelledEvent): boolean {
   return (tx.sourceEventType !== null && PENDING_EVENT_TYPES.has(tx.sourceEventType)) || hasLabelSuffix(tx, "sparplan ausstehend");
 }
 
