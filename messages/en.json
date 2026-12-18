@@ -1523,21 +1523,44 @@
   },
   "projectionChart": {
     "title": "Long-term projection",
-    "heroLabel": "Estimated capital",
-    "investedReturnLabel": "Return: invested",
-    "liquidReturnLabel": "Return: savings",
-    "splitNote": "{investedPct}% invested · {liquidPct}% savings",
-    "splitMethodology": "Split based on your current allocation (investments + crypto vs. savings accounts only), applied in the same proportions to your future savings: this app doesn't know where your declared savings actually go. Checking accounts are deliberately not counted as \"savings\": many earn 0%, so their balance is held at today's value instead of compounding at the same rate as a savings account. The remaining balance (checking accounts, real estate, vehicles, minus any loans not already attached to them) is held at today's value, with no growth assumption.",
-    "contributionNote": "Based on {amount}/year of declared savings",
-    "noContributionNote": "No declared monthly savings: projection reflects current net worth growth only",
+    "heroLabel": "Estimated wealth (central scenario)",
+    "investedReturnLabel": "Investment return, per scenario",
+    "liquidReturnLabel": "Savings accounts",
+    "inflationLabel": "Inflation",
+    "unitLabel": "Amounts",
+    "unit": {
+      "nominal": "Current euros",
+      "real": "Constant euros"
+    },
+    "scenario": {
+      "pessimistic": "Pessimistic",
+      "central": "Central",
+      "optimistic": "Optimistic"
+    },
+    "nominalNote": "In current euros: amounts are not adjusted for inflation.",
+    "realTermsNote": "In constant euros: amounts are in today's purchasing power.",
+    "rangeNote": "Between {low} (pessimistic) and {high} (optimistic)",
     "horizonSelectorLabel": "Horizon",
-    "horizonOption": "{years}y",
+    "horizonOption": "{years} years",
     "horizonLabel": "In {years} years",
-    "ariaLabel": "Long-term net worth projection",
-    "seriesLabel": "Projected net worth",
-    "afterTaxSeriesLabel": "Estimated after-tax",
-    "afterTaxCalloutNote": "≈ {amount} after tax",
-    "beforeTaxCalloutNote": "≈ {amount} before latent tax"
+    "ariaLabel": "Long-term net worth projection, three scenarios",
+    "afterTaxShort": "after tax",
+    "beforeTaxCalloutNote": "≈ {amount} before latent tax",
+    "hypotheses": {
+      "title": "Assumptions",
+      "invested": "Investments (shares, ETFs, company savings plans): {pessimistic}% a year (pessimistic), {central}% (central), {optimistic}% (optimistic), constant throughout.",
+      "savings": "Savings accounts: {rate}% a year.",
+      "crypto": "Crypto: 0%, kept at today's value (no return projected, no contributions).",
+      "vehicles": "Vehicles: each vehicle's yearly depreciation ({rates}); a vehicle without one keeps its value.",
+      "vehiclesNoRate": "Vehicles: today's value kept (no yearly depreciation set).",
+      "fixed": "Current accounts, property and debts: today's value kept.",
+      "contribution": "Contributions: {amount} a year (declared monthly savings), split as today: {investedPct}% investments, {liquidPct}% savings accounts.",
+      "noContribution": "Contributions: none (no declared monthly savings); only the growth of today's assets is projected.",
+      "nominal": "Current euros: amounts not adjusted for inflation ({rate}% a year).",
+      "realTerms": "Constant euros: {rate}% inflation a year taken off.",
+      "tax": "After tax: an average {rate}% on projected gains, less today's latent tax.",
+      "disclaimer": "A simulation at constant returns, for illustration: neither a forecast nor advice."
+    }
   },
   "openBanking": {
     "connect": "Connect",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectNetWorth, projectNetWorthSplit } from "@/lib/domain/projection";
+import { projectNetWorth, projectNetWorthSplit, projectScenarios, type ScenarioParams } from "@/lib/domain/projection";
 
 describe("projectNetWorth", () => {
   it("year 0 always equals the current net worth exactly", () => {
@@ -265,5 +265,91 @@ describe("projectNetWorthSplit", () => {
     });
 
     for (const p of points) expect(p.netWorthAfterTaxCents).toBe(p.netWorthCents);
+  });
+});
+
+// v2.26: three scenarios on the invested return, crypto and cars apart, and
+// a choice between current and constant euros. Fictional figures throughout.
+describe("projectScenarios", () => {
+  const BASE: ScenarioParams = {
+    liquidCurrentCents: 0,
+    investedCurrentCents: 0,
+    cryptoCurrentCents: 0,
+    vehicles: [],
+    fixedCurrentCents: 0,
+    annualContributionCents: 0,
+    liquidReturnRate: 0,
+    investedReturnRates: { pessimistic: 0.04, central: 0.07, optimistic: 0.09 },
+    horizonYears: 10,
+    inflationRate: 0.02,
+    realTerms: false,
+  };
+
+  it("differs between scenarios by the invested return alone", () => {
+    const s = projectScenarios({ ...BASE, investedCurrentCents: 100_000_00, liquidCurrentCents: 10_000_00, liquidReturnRate: 0.03 });
+    const livret = 10_000_00 * 1.03 ** 10;
+    expect(s.pessimistic[10].netWorthCents).toBe(Math.round(100_000_00 * 1.04 ** 10 + livret));
+    expect(s.central[10].netWorthCents).toBe(Math.round(100_000_00 * 1.07 ** 10 + livret));
+    expect(s.optimistic[10].netWorthCents).toBe(Math.round(100_000_00 * 1.09 ** 10 + livret));
+    expect(s.pessimistic[0].netWorthCents).toBe(110_000_00);
+  });
+
+  it("keeps crypto at its value today in every scenario", () => {
+    const s = projectScenarios({ ...BASE, cryptoCurrentCents: 5_000_00 });
+    for (const points of [s.pessimistic, s.central, s.optimistic]) {
+      expect(points.map((p) => p.netWorthCents)).toEqual(Array(11).fill(5_000_00));
+    }
+  });
+
+  it("depreciates each car at its own rate, a car without one keeping its value", () => {
+    const s = projectScenarios({
+      ...BASE,
+      horizonYears: 2,
+      vehicles: [
+        { valueCents: 20_000_00, annualDepreciationRate: 0.1 },
+        { valueCents: 5_000_00, annualDepreciationRate: 0 },
+      ],
+      fixedCurrentCents: -3_000_00, // a car loan, held constant
+    });
+    expect(s.central.map((p) => p.netWorthCents)).toEqual([22_000_00, 20_000_00, 18_200_00]);
+  });
+
+  it("deflates every point in constant euros, year 0 unchanged", () => {
+    const nominal = projectScenarios({ ...BASE, investedCurrentCents: 100_000_00 });
+    const real = projectScenarios({ ...BASE, investedCurrentCents: 100_000_00, realTerms: true });
+    expect(real.central[0].netWorthCents).toBe(100_000_00);
+    expect(real.central[10].netWorthCents).toBe(Math.round((100_000_00 * 1.07 ** 10) / 1.02 ** 10));
+    expect(real.central[10].netWorthCents).toBeLessThan(nominal.central[10].netWorthCents);
+  });
+
+  it("gives crypto no share of future contributions", () => {
+    // Half invested, half livret once crypto is left out: 500 a year each.
+    const s = projectScenarios({
+      ...BASE,
+      horizonYears: 2,
+      liquidCurrentCents: 10_000_00,
+      investedCurrentCents: 10_000_00,
+      cryptoCurrentCents: 80_000_00,
+      annualContributionCents: 1_000_00,
+      investedReturnRates: { pessimistic: 0.1, central: 0.1, optimistic: 0.1 },
+    });
+    const invested = 10_000_00 * 1.1 ** 2 + 500_00 * 2.1;
+    const livret = 10_000_00 + 500_00 * 2;
+    expect(s.central[2].netWorthCents).toBe(Math.round(invested + livret + 80_000_00));
+  });
+
+  it("deducts the latent tax in constant euros as well", () => {
+    const s = projectScenarios({
+      ...BASE,
+      investedCurrentCents: 100_000_00,
+      effectiveTaxRate: 0.3,
+      currentLatentTaxCents: 10_000_00,
+      realTerms: true,
+    });
+    expect(s.central[0].netWorthAfterTaxCents).toBe(90_000_00);
+    const gain = 100_000_00 * 1.07 ** 10 - 100_000_00;
+    expect(s.central[10].netWorthAfterTaxCents).toBe(
+      Math.round((100_000_00 + gain * 0.7 - 10_000_00) / 1.02 ** 10),
+    );
   });
 });

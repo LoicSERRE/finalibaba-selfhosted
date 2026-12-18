@@ -911,6 +911,20 @@ describe("computeAnalytics - cars and the financial net worth", () => {
     expect(result.debtAccounts[0].value).toBe(BigInt(17000_00));
   });
 
+  it("gives the projection each car's value and its yearly rate, and the crypto apart", () => {
+    const coins = account({
+      id: "coins", type: "CRYPTO",
+      holdings: [{ ticker: "COIN", name: "Coin", quantity: new Decimal(2), lastPriceCents: BigInt(1500_00), costBasisCents: BigInt(2000_00) }],
+    });
+    const plain = account({ id: "plain", type: "AUTOMOBILE", manualValueCents: BigInt(8000_00) });
+    const result = computeAnalytics(baseInput({ accounts: [livret, car, plain, coins] }));
+    expect(result.projectionInputs.vehicles).toEqual([
+      { valueCents: 17000_00, annualDepreciationRate: 0.15 },
+      { valueCents: 8000_00, annualDepreciationRate: 0 },
+    ]);
+    expect(result.projectionInputs.cryptoCents).toBe(3000_00);
+  });
+
   it("leaves the car and its own loan out of the financial net worth", () => {
     const result = computeAnalytics(baseInput({ accounts: [livret, car] }));
     expect(result.hasVehicles).toBe(true);

@@ -4,6 +4,7 @@
  * and 300 lines of them sat between the helpers and the function.
  */
 import type { CompanyShare } from "@/lib/domain/company";
+import type { ProjectedVehicle } from "@/lib/domain/projection";
 import type Decimal from "decimal.js";
 import type { TaxTreatment } from "@/app/generated/prisma/enums";
 import type { PricePoint, YFDividendInfo } from "@/lib/domain/analytics-market";
@@ -317,6 +318,9 @@ export interface AnalyticsResult {
   borrowedFundsHeldCents: bigint;
   monthlyExpensesCents: bigint;
   savingsCents: bigint; // allocation["savings"]
+  /** What the projection holds apart (v2.26): crypto, kept at today's value,
+   *  and each car with its own yearly depreciation. */
+  projectionInputs: { cryptoCents: number; vehicles: ProjectedVehicle[] };
   /** Current + savings accounts, meal vouchers excluded: what the runway divides (v2.24). */
   liquidCents: bigint;
 

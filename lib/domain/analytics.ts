@@ -10,6 +10,7 @@
  * fifteen call sites keep importing from one module.
  */
 import { getAccountTaxRate } from "@/lib/domain/tax";
+import type { ProjectedVehicle } from "@/lib/domain/projection";
 import { depreciatedValueCents } from "@/lib/domain/depreciation";
 import { calcCurrentCapital, hasLoanParams, historyLiabilityCents, isBankReportedLoan } from "@/lib/domain/loan";
 import { ALLOCATION_CATEGORY_COLORS as CATEGORY_COLORS } from "@/lib/utils/palette";
@@ -67,6 +68,8 @@ type AccountTotals = {
    *  with the car it paid for. */
   vehicleNetCents: bigint;
   hasVehicles: boolean;
+  /** Each car's value and yearly rate, for the projection (v2.26). */
+  projectionVehicles: ProjectedVehicle[];
   totalLatentTax: bigint;
   // Gain-weighted blended effective tax rate across every account with a real
   // unrealized gain, for the projection chart's tax-aware mode (see
@@ -105,6 +108,7 @@ function emptyTotals(): AccountTotals {
     liquidCents: BigInt(0),
     vehicleNetCents: BigInt(0),
     hasVehicles: false,
+    projectionVehicles: [],
     totalLatentTax: BigInt(0),
     weightedTaxRateSum: 0,
     totalPositiveGainCents: BigInt(0),
@@ -145,6 +149,7 @@ function addManualAsset(t: AccountTotals, account: Account, now: Date): AccountV
   if (account.type === "AUTOMOBILE") {
     t.vehicleNetCents += value - liability;
     t.hasVehicles = true;
+    t.projectionVehicles.push({ valueCents: Number(value), annualDepreciationRate: account.annualDepreciationPct ?? 0 });
   }
   t.grossAssets += value;
   return { value, basis: null };
@@ -649,6 +654,7 @@ export function computeAnalytics(input: AnalyticsInput): AnalyticsResult {
     liquidCents: t.liquidCents,
     monthlyExpensesCents: settings.monthlyExpensesCents,
     savingsCents: allocation["savings"],
+    projectionInputs: { cryptoCents: Number(allocation["crypto"]), vehicles: t.projectionVehicles },
     goals: computeGoalRows(goals, assetRows, accounts, netWorth, financialNetWorth),
     ...computeRealYtdIncome(incomeEventsYtd),
     annualDividendsCents: t.annualDividendsCents,

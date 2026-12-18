@@ -420,6 +420,15 @@ exports[`computeAnalytics with market data, pinned whole > produces exactly the 
       "netWorth": 1734567,
     },
   ],
+  "projectionInputs": {
+    "cryptoCents": 900000,
+    "vehicles": [
+      {
+        "annualDepreciationRate": 0,
+        "valueCents": 950000,
+      },
+    ],
+  },
   "realYtdDividendsNetCents": "124n",
   "realYtdInterestNetCents": "8750n",
   "realYtdPassiveNetCents": "8874n",
@@ -905,6 +914,15 @@ exports[`computeAnalytics, pinned whole > produces exactly the figures it produc
       "netWorth": 1734567,
     },
   ],
+  "projectionInputs": {
+    "cryptoCents": 900000,
+    "vehicles": [
+      {
+        "annualDepreciationRate": 0,
+        "valueCents": 950000,
+      },
+    ],
+  },
   "realYtdDividendsNetCents": "124n",
   "realYtdInterestNetCents": "8750n",
   "realYtdPassiveNetCents": "8874n",
