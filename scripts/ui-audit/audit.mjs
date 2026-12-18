@@ -179,7 +179,8 @@ async function measureUnderFixed(page) {
     window.scrollTo(0, document.documentElement.scrollHeight);
     document.querySelectorAll("main").forEach((m) => { m.scrollTop = m.scrollHeight; });
   });
-  await page.waitForTimeout(300);
+  // Two animation frames: the scroll has been applied and painted.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   return page.evaluate(() => {
     const fixed = [...document.querySelectorAll("body *")].filter((el) => {
       const r = el.getBoundingClientRect();
@@ -230,17 +231,39 @@ async function login(browser) {
   return state;
 }
 
+/** The seeded data's links, once rendered; a page with none goes on after the timeout. */
+async function waitForLinks(page, selector) {
+  await page.waitForSelector(selector, { timeout: 15000 }).catch(() => {});
+}
+
+/**
+ * Hydration is done when React has attached its fiber to <main>: it does so on
+ * every server-rendered node it hydrates.
+ */
+async function waitForHydration(page) {
+  return page
+    .waitForFunction(
+      () => {
+        const main = document.querySelector("main");
+        return main !== null && Object.keys(main).some((k) => k.startsWith("__reactFiber"));
+      },
+      undefined,
+      { timeout: 15000 },
+    )
+    .then(() => true, () => false);
+}
+
 /** Real ids from the seeded data, so detail pages are audited with content. */
 async function discoverPages(browser, state) {
   const ctx = await browser.newContext({ storageState: state });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/accounts`);
-  await page.waitForTimeout(1500);
+  await waitForLinks(page, "a[href^='/accounts/']");
   const accountLinks = await page.$$eval("a[href^='/accounts/']", (as) =>
     [...new Set(as.map((a) => a.getAttribute("href")))].filter((h) => /^\/accounts\/[a-z0-9]+$/.test(h))
   );
   await page.goto(`${BASE}/budgets`);
-  await page.waitForTimeout(1500);
+  await waitForLinks(page, "a[href^='/budgets/']");
   const budgetLink = await page.$$eval("a[href^='/budgets/']", (as) => as.map((a) => a.getAttribute("href"))[0] ?? null);
   await ctx.close();
 
@@ -285,8 +308,8 @@ async function auditOne(browser, state, [name, path], vp, theme, publicPage = fa
     consoleErrors.push(`navigation: ${e.message.slice(0, 150)}`);
   }
   // The realtime SSE stream keeps a connection open forever, so "networkidle"
-  // never arrives; give client components a fixed moment to hydrate instead.
-  await page.waitForTimeout(1200);
+  // never arrives; wait for React to have hydrated the page instead.
+  if (!(await waitForHydration(page))) consoleErrors.push("hydration: not done after 15 s");
 
   const m = await measure(page, vp.mobile && vp.width < 768, vp.width);
   let axe = [];
