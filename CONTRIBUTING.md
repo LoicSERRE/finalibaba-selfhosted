@@ -15,6 +15,7 @@ Open an issue using the [bug report template](.github/ISSUE_TEMPLATE/bug_report.
 2. Keep changes focused - one feature or fix per PR
 3. Commit messages in English, imperative mood (`add X`, `fix Y`, not `added X`)
 4. Test with `docker compose up -d --build` before submitting
+5. Never commit real data: no database dump, backup or export, and no real amounts or account names in tests. Enable the hook that refuses such files once per clone: `git config core.hooksPath .githooks` (CI runs the same check)
 
 ## Note on bank scrapers
 

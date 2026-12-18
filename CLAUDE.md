@@ -69,6 +69,8 @@ Vitest only collects `__tests__/**/*.test.ts(x)` (`vitest.config.ts`): a test fi
 
 Run the `verify-commit` skill: the full pre-commit pipeline that mirrors `ci.yml` (`pnpm run verify`, plus sync, Prisma, SonarQube and audit steps when those areas changed). Release boundaries: `release-audit` skill.
 
+This repo is public: `scripts/check-forbidden-files.sh` refuses database dumps, backups and `dataset/` in the pre-commit hook (`git config core.hooksPath .githooks`, once per clone) and in CI. `.gitignore` ignores every `*.sql` except `prisma/migrations/` and `prisma/rollback/`: a new SQL file elsewhere needs its own exception in both.
+
 ## Architecture
 
 ### File layout
