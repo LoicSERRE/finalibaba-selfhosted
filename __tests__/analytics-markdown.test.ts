@@ -484,15 +484,15 @@ describe("the v2.25 export lines", () => {
   it("carries the earliest unpaid due date into the export, as the day it names", () => {
     const data = payload({ sales: [sale(`${year}-03-02T12:00:00.000Z`)], taxContext: { country: "FR", paidYears: new Set() } });
     expect(data.unsettledTaxDue).toBeGreaterThan(0);
-    expect(data.taxDueBy).toBe(`${year + 1}-09-15T12:00:00.000Z`);
+    expect(data.taxDueBy).toBe(`${year + 1}-09-30T12:00:00.000Z`);
     const paid = payload({ sales: [sale(`${year}-03-02T12:00:00.000Z`)], taxContext: { country: "FR", paidYears: new Set([year]) } });
     expect(paid.taxDueBy).toBeNull();
   });
 
   it("dates the tax owed by the day it names, whatever the reader's time zone", () => {
-    const data = { ...payload(), unsettledTaxDue: 100_00, taxDueBy: "2027-09-15T12:00:00.000Z" };
+    const data = { ...payload(), unsettledTaxDue: 100_00, taxDueBy: "2027-09-30T12:00:00.000Z" };
     const rows = build(["resume"], data).split("\n").filter((l) => l.startsWith("| TAXDUEBY |"));
-    expect(rows.map(plain)).toEqual(["| TAXDUEBY | 15 sept. 2027 |"]);
+    expect(rows.map(plain)).toEqual(["| TAXDUEBY | 30 sept. 2027 |"]);
     // The amount to the cent: it is what will be debited.
     expect(build(["resume"], { ...data, unsettledTaxDue: 123_45 }).split("\n").filter((l) => l.startsWith("| TAXDUE |")).map(plain))
       .toEqual(["| TAXDUE | 123,45 € |"]);

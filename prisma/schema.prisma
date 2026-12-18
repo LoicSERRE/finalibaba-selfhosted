@@ -341,6 +341,10 @@ model Account {
   // account specifically; per-account rather than a global setting, since not
   // every broker behaves the same way.
   dividendsAlreadyNet   Boolean                @default(false)
+  // A PEA its owner means to keep past its fifth anniversary (v2.25.1): the
+  // rate the tax profile suggests for it is then the social levies alone,
+  // whatever its age (lib/domain/tax-profile.ts peaRate). Only read on a PEA.
+  peaKeptPastFiveYears  Boolean                @default(false)
   // Annual interest rate on a SAVINGS/CHECKING account, 0-1 ratio, null =
   // unknown. Replaces the name-substring matching in lib/domain/analytics.ts
   // that guessed a French regulated rate from strings like "livret a"/"ldds"

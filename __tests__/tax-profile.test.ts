@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { peaRate, suggestedAccountRate, suggestedRates, type TaxProfile } from "@/lib/domain/tax-profile";
+import { peaFifthAnniversary, peaRate, suggestedAccountRate, suggestedRates, type TaxProfile } from "@/lib/domain/tax-profile";
 
 const PFU: TaxProfile = { incomeTaxOption: "PFU", marginalIncomeTaxRate: 0.11, socialLeviesRate: 0.186 };
 // The progressive scale at a 0 % marginal rate: a student or an apprentice.
@@ -33,5 +33,31 @@ describe("the tax profile's suggested rates", () => {
     expect(suggestedAccountRate(PFU, { ...base, investmentSubtype: "Assurance-vie" }, NOW)).toBeNull();
     expect(suggestedAccountRate(PFU, { ...base, type: "SAVINGS" }, NOW)).toBeNull();
     expect(suggestedAccountRate(PFU, { ...base, type: "CRYPTO", investmentSubtype: null }, NOW)).toBeCloseTo(0.314, 6);
+  });
+});
+
+// v2.25.1: a PEA its owner means to keep past 5 years. Its latent tax is "what
+// closing it would cost", and closing it after 5 years costs the social levies.
+describe("a PEA kept past its fifth anniversary", () => {
+  const SCALE_11: TaxProfile = { ...SCALE_0, marginalIncomeTaxRate: 0.11 };
+  const young = new Date("2025-01-15T12:00:00.000Z");
+  const pea = { type: "INVESTMENT", investmentSubtype: "PEA", taxTreatment: "TAXABLE", investmentStartDate: young };
+
+  it("is taxed at the social levies alone, before 5 years, when its owner keeps it", () => {
+    expect(peaRate(SCALE_11, young, NOW)).toBeCloseTo(0.296, 6);
+    expect(peaRate(SCALE_11, young, NOW, true)).toBeCloseTo(0.186, 6);
+    expect(suggestedAccountRate(SCALE_11, pea, NOW)).toBeCloseTo(0.296, 6);
+    expect(suggestedAccountRate(SCALE_11, { ...pea, peaKeptPastFiveYears: true }, NOW)).toBeCloseTo(0.186, 6);
+  });
+
+  it("changes nothing on a CTO", () => {
+    const cto = { ...pea, investmentSubtype: "CTO", peaKeptPastFiveYears: true };
+    expect(suggestedAccountRate(SCALE_11, cto, NOW)).toBeCloseTo(0.296, 6);
+  });
+
+  it("names the day the 5 years are reached: the fifth anniversary of the first pay-in", () => {
+    expect(peaFifthAnniversary(young).toISOString().slice(0, 10)).toBe("2030-01-15");
+    // A 29 February start reaches it on 1 March, like peaPastFiveYears counts.
+    expect(peaFifthAnniversary(new Date("2024-02-29T12:00:00.000Z")).toISOString().slice(0, 10)).toBe("2029-03-01");
   });
 });

@@ -328,13 +328,13 @@ describe("the data-as-of line", () => {
 
 // v2.25: tax on realised gains still owed is a debt, listed after the loans.
 describe("tax due", () => {
-  const taxDue: TaxDueExport[] = [{ year: 2026, taxCents: 41_250, dueDate: "2027-09-15T12:00:00.000Z" }];
+  const taxDue: TaxDueExport[] = [{ year: 2026, taxCents: 41_250, dueDate: "2027-09-30T12:00:00.000Z" }];
   const withTax = (rows = taxDue) => buildMarkdown([], [], [], [], [], S, "fr-FR", null, rows);
 
   it("lists each year's tax still owed with the day it falls due", () => {
     const md = withTax();
     expect(md).toContain("## TAXDUE");
-    expect(md).toContain(`- **TAXOF:2026** : ${fmt(41_250, 2)}  ·  **DUEBY** : ${F.shortDate(new Date("2027-09-15T12:00:00.000Z"))}`);
+    expect(md).toContain(`- **TAXOF:2026** : ${fmt(41_250, 2)}  ·  **DUEBY** : ${F.shortDate(new Date("2027-09-30T12:00:00.000Z"))}`);
   });
 
   it("comes after the loans, the other debts", () => {

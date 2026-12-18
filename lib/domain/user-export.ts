@@ -118,6 +118,8 @@ export type AccountExport = {
   taxTreatment: string;
   taxRatePct: number | null;
   dividendsAlreadyNet: boolean;
+  /** v2.25.1 */
+  peaKeptPastFiveYears: boolean;
   interestRatePct: number | null;
   loanAmountCents: string | null;
   loanTaeg: number | null;
@@ -384,6 +386,7 @@ export function buildUserExport(input: UserExportInput): UserExport {
       taxTreatment: a.taxTreatment as string,
       taxRatePct: (a.taxRatePct as number) ?? null,
       dividendsAlreadyNet: Boolean(a.dividendsAlreadyNet),
+      peaKeptPastFiveYears: Boolean(a.peaKeptPastFiveYears),
       interestRatePct: (a.interestRatePct as number) ?? null,
       loanAmountCents: cents(a.loanAmountCents as bigint),
       loanTaeg: (a.loanTaeg as number) ?? null,

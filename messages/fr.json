@@ -385,6 +385,15 @@
       "remaining": "Reste {amount} de versements possibles",
       "over": "Plafond de versements dépassé",
       "since": "versements suivis depuis le {date}"
+    },
+    "pea": {
+      "title": "Avantage fiscal du PEA",
+      "firstPayIn": "Date du premier versement",
+      "fiveYearsOn": "5 ans le {date} : à partir de cette date, un retrait ne coûte plus que les prélèvements sociaux.",
+      "fiveYearsReached": "5 ans atteints le {date} : un retrait ne coûte plus que les prélèvements sociaux.",
+      "noFirstPayIn": "Renseignez la date du premier versement pour connaître la date des 5 ans.",
+      "keptPastFiveYears": "Je conserve ce PEA au-delà de 5 ans",
+      "keptHint": "L'impôt latent de ce PEA est alors calculé aux seuls prélèvements sociaux (18,6 % en 2026), quel que soit son âge. Le taux est recalculé depuis votre profil fiscal."
     }
   },
   "budgets": {

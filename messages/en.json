@@ -385,6 +385,15 @@
       "remaining": "{amount} of pay-ins left",
       "over": "Pay-in ceiling exceeded",
       "since": "pay-ins tracked since {date}"
+    },
+    "pea": {
+      "title": "PEA tax advantage",
+      "firstPayIn": "Date of the first pay-in",
+      "fiveYearsOn": "5 years on {date}: from then on, a withdrawal only costs the social levies.",
+      "fiveYearsReached": "5 years reached on {date}: a withdrawal only costs the social levies.",
+      "noFirstPayIn": "Set the date of the first pay-in to see when the 5 years are reached.",
+      "keptPastFiveYears": "I am keeping this PEA past 5 years",
+      "keptHint": "This PEA's latent tax is then the social levies alone (18.6% in 2026), whatever its age. The rate is recomputed from your tax profile."
     }
   },
   "budgets": {
