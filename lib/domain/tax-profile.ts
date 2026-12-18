@@ -43,17 +43,26 @@ export function taxableGainRate(profile: TaxProfile): number {
   return ratio(incomeTaxRate(profile) + profile.socialLeviesRate);
 }
 
-/** Whether a PEA started on this date can be closed with social levies only. */
-export function peaPastFiveYears(startDate: Date, now: Date): boolean {
+/** The day a PEA whose first pay-in was on `startDate` reaches 5 years. */
+export function peaFifthAnniversary(startDate: Date): Date {
   const fifth = new Date(startDate);
   fifth.setUTCFullYear(fifth.getUTCFullYear() + PEA_TAX_FREE_AFTER_YEARS);
-  return now >= fifth;
+  return fifth;
 }
 
-/** What closing a PEA today would cost on its gain. No start date: the
- *  favourable rate, as before v2.24 (the user can still set the date). */
-export function peaRate(profile: TaxProfile, startDate: Date | null, now: Date): number {
-  if (startDate && !peaPastFiveYears(startDate, now)) return taxableGainRate(profile);
+/** Whether a PEA started on this date can be closed with social levies only. */
+export function peaPastFiveYears(startDate: Date, now: Date): boolean {
+  return now >= peaFifthAnniversary(startDate);
+}
+
+/**
+ * What closing a PEA would cost on its gain. No start date: the favourable
+ * rate, as before v2.24 (the user can still set the date). `keptPastFiveYears`
+ * (v2.25.1): its owner means to close it only after 5 years, so the latent tax
+ * is the social levies alone whatever its age.
+ */
+export function peaRate(profile: TaxProfile, startDate: Date | null, now: Date, keptPastFiveYears = false): number {
+  if (!keptPastFiveYears && startDate && !peaPastFiveYears(startDate, now)) return taxableGainRate(profile);
   return ratio(profile.socialLeviesRate);
 }
 
@@ -63,17 +72,25 @@ export function suggestedRates(profile: TaxProfile): { cto: number; crypto: numb
   return { cto: taxed, crypto: taxed, pea: ratio(profile.socialLeviesRate) };
 }
 
+export interface RateAccount {
+  type: string;
+  investmentSubtype: string | null;
+  taxTreatment: string;
+  investmentStartDate: Date | null;
+  peaKeptPastFiveYears?: boolean;
+}
+
 /** The rate the profile suggests for one account, or null when it has no say
  *  (a wrapper it does not model, an account not taxed on gains). */
 export function suggestedAccountRate(
   profile: TaxProfile,
-  account: { type: string; investmentSubtype: string | null; taxTreatment: string; investmentStartDate: Date | null },
+  account: RateAccount,
   now: Date,
 ): number | null {
   if (account.taxTreatment !== "TAXABLE") return null;
   if (account.type === "CRYPTO") return taxableGainRate(profile);
   if (account.type !== "INVESTMENT") return null;
   if (account.investmentSubtype === "CTO") return taxableGainRate(profile);
-  if (account.investmentSubtype === "PEA") return peaRate(profile, account.investmentStartDate, now);
+  if (account.investmentSubtype === "PEA") return peaRate(profile, account.investmentStartDate, now, account.peaKeptPastFiveYears);
   return null;
 }

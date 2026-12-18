@@ -1,8 +1,15 @@
 import Link from "next/link";
 import { updateInvestmentStartDate, updateAccountTaxTreatment } from "@/lib/actions/accounts";
 import type { getTranslations } from "next-intl/server";
+import { PeaFiveYears } from "@/components/account-detail/pea-five-years";
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
+
+export interface PeaContext {
+  keptPastFiveYears: boolean;
+  intlLocale: string;
+  now: Date;
+}
 
 export function InvestmentFormsSection({
   td,
@@ -11,6 +18,7 @@ export function InvestmentFormsSection({
   taxTreatment,
   taxRatePct,
   dividendsAlreadyNet,
+  pea = null,
   readOnly = false,
 }: Readonly<{
   td: T;
@@ -19,6 +27,8 @@ export function InvestmentFormsSection({
   taxTreatment: string;
   taxRatePct: number | null;
   dividendsAlreadyNet: boolean;
+  /** v2.25.1: set on a PEA, whose start date is its first pay-in. */
+  pea?: PeaContext | null;
   /** True when a granted (read-only) portfolio is on screen. The Server
    *  Actions behind these controls guard ownership themselves; this only
    *  avoids rendering buttons that could not succeed. */
@@ -34,7 +44,7 @@ export function InvestmentFormsSection({
       {/* Date de début d'investissement */}
       <div className="border-t border-[var(--border)] px-6 py-4">
         <p className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider mb-3">
-          {td("investmentStartDate")}
+          {td(pea ? "pea.firstPayIn" : "investmentStartDate")}
         </p>
         <form action={updateInvestmentStartDate} className="flex items-center gap-3">
           <input type="hidden" name="id" value={accountId} />
@@ -61,6 +71,17 @@ export function InvestmentFormsSection({
           )}
         </form>
       </div>
+
+      {pea ? (
+        <PeaFiveYears
+          td={td}
+          accountId={accountId}
+          firstPayIn={investmentStartDate}
+          keptPastFiveYears={pea.keptPastFiveYears}
+          intlLocale={pea.intlLocale}
+          now={pea.now}
+        />
+      ) : null}
 
       {/* Régime fiscal */}
       <div className="border-t border-[var(--border)] px-6 py-4">

@@ -30,10 +30,10 @@ beforeEach(() => {
 });
 
 describe("loadTaxDueExport", () => {
-  it("lists the years still owed, each due on 15 September of the next year", async () => {
+  it("lists the years still owed, each due on 30 September of the next year", async () => {
     state.paidYears = [2025];
     expect(await loadTaxDueExport({ ownerId: "u1" }, [CTO], NOW)).toEqual([
-      { year: 2026, taxCents: 300_00, dueDate: "2027-09-15T12:00:00.000Z" },
+      { year: 2026, taxCents: 300_00, dueDate: "2027-09-30T12:00:00.000Z" },
     ]);
   });
 

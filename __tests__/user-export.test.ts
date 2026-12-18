@@ -56,6 +56,7 @@ describe("every column is either exported or explicitly not", () => {
       "taxTreatment",
       "taxRatePct",
       "dividendsAlreadyNet",
+      "peaKeptPastFiveYears",
       "interestRatePct",
       "loanAmountCents",
       "loanTaeg",

@@ -264,7 +264,7 @@ export default async function AccountDetailPage({
               would leave the form showing pre-edit values, and saving from
               here would silently revert the newer ones. */}
           <InvestmentFormsSection
-            key={`${account.taxTreatment}-${account.taxRatePct}-${account.dividendsAlreadyNet}`}
+            key={`${account.taxTreatment}-${account.taxRatePct}-${account.dividendsAlreadyNet}-${account.peaKeptPastFiveYears}`}
             readOnly={readOnly}
             td={td}
             accountId={account.id}
@@ -272,6 +272,7 @@ export default async function AccountDetailPage({
             taxTreatment={account.taxTreatment}
             taxRatePct={account.taxRatePct}
             dividendsAlreadyNet={account.dividendsAlreadyNet}
+            pea={account.investmentSubtype === "PEA" ? { keptPastFiveYears: account.peaKeptPastFiveYears, intlLocale, now } : null}
           />
         </div>
       )}

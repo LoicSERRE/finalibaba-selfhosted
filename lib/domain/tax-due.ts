@@ -94,10 +94,11 @@ export interface TaxDueResult {
 
 const ZERO = BigInt(0);
 
-/** The tax of a year is debited by 15 September N+1 in France; elsewhere the
+/** The tax of a year is debited by 30 September N+1 in France (a balance up
+ *  to 300 EUR is collected at the end of September); elsewhere the
  *  date is unknown and the debt is dropped once year N+1 is over. */
 function settleBy(year: number, france: boolean): Date {
-  return france ? new Date(Date.UTC(year + 1, 8, 15, 23, 59, 59)) : new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
+  return france ? new Date(Date.UTC(year + 1, 8, 30, 23, 59, 59)) : new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
 }
 
 /** One pool of gains and losses that net against each other at one rate. */

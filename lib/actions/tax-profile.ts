@@ -2,7 +2,7 @@
 
 import { revalidateAccount, revalidateSale } from "@/lib/actions/revalidate";
 import { prisma } from "@/lib/db/prisma";
-import { getViewer } from "@/lib/auth-context";
+import { assertAccountWritable, getViewer } from "@/lib/auth-context";
 import { FR_SOCIAL_LEVIES_RATE } from "@/lib/domain/tax-locale";
 import {
   FR_MARGINAL_RATES,
@@ -57,7 +57,10 @@ export async function applyTaxProfileToAccounts(): Promise<{ ok: true; updated: 
     }),
     prisma.account.findMany({
       where: { userId: viewer.id, companyId: null, type: { in: ["INVESTMENT", "CRYPTO"] }, coOwners: { none: {} } },
-      select: { id: true, type: true, investmentSubtype: true, taxTreatment: true, taxRatePct: true, investmentStartDate: true },
+      select: {
+        id: true, type: true, investmentSubtype: true, taxTreatment: true, taxRatePct: true, investmentStartDate: true,
+        peaKeptPastFiveYears: true,
+      },
     }),
   ]);
   if (!settings) return { ok: true, updated: 0 };
@@ -90,4 +93,39 @@ export async function setTaxYearPaid(year: number, paid: boolean): Promise<{ ok:
   }
   revalidateSale();
   return { ok: true };
+}
+
+/**
+ * Whether a PEA is kept past its fifth anniversary (v2.25.1). The rate follows
+ * at once from the owner's tax profile: the social levies alone when kept, the
+ * rate for its age otherwise. A co-owned or a company's PEA keeps its rate,
+ * as applyTaxProfileToAccounts leaves those alone.
+ */
+export async function setPeaKeptPastFiveYears(formData: FormData) {
+  const id = formData.get("id") as string;
+  const kept = formData.get("peaKeptPastFiveYears") === "on";
+  const viewer = await getViewer();
+  await assertAccountWritable(viewer.id, id);
+  const account = await prisma.account.findUniqueOrThrow({
+    where: { id },
+    select: {
+      type: true, investmentSubtype: true, taxTreatment: true, investmentStartDate: true,
+      userId: true, companyId: true, _count: { select: { coOwners: true } },
+    },
+  });
+  if (account.type !== "INVESTMENT" || account.investmentSubtype !== "PEA") throw new Error("Not a PEA.");
+  const ownOnly = account.userId === viewer.id && account.companyId === null && account._count.coOwners === 0;
+  const settings = ownOnly
+    ? await prisma.userSettings.findUnique({
+        where: { userId: viewer.id },
+        select: { incomeTaxOption: true, marginalIncomeTaxRate: true, socialLeviesRate: true },
+      })
+    : null;
+  const rate = settings ? suggestedAccountRate(settings, { ...account, peaKeptPastFiveYears: kept }, new Date()) : null;
+  await prisma.account.update({
+    where: { id },
+    data: { peaKeptPastFiveYears: kept, ...(rate === null ? {} : { taxRatePct: rate }) },
+  });
+  revalidateAccount(id);
+  revalidateSale();
 }
