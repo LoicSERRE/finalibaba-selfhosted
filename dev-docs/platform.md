@@ -165,6 +165,8 @@ Implementation notes (post-v1.2.0 audit fixes):
 
 ### CI quality gates
 
+**No backup in the public repository** (v2.25.1): `scripts/check-forbidden-files.sh` refuses `*.sql` (outside `prisma/migrations/` and `prisma/rollback/`), `*.sql.gz*`, `*.dump`, `*.backup`, `*.enc`, `finalibaba-backup*`, `dataset/` and `backups/` (but its `.gitkeep`). It runs as `.githooks/pre-commit` (enabled per clone with `git config core.hooksPath .githooks`, so it can be skipped) and on every tracked file in `ci.yml`'s lint job, which cannot. `.gitignore` carries the same patterns; `__tests__/forbidden-files.test.ts` pins both lists, including that migrations still get through.
+
 `quality.yml` is a second, separate scanning workflow from `docker.yml`'s `trivy-scan` above - lightweight, stateless scanners (actionlint, zizmor, SonarQube, a duplication/complexity ratchet) adapted from an internal template workflow set. Tool versions are pinned inline in `run:` lines rather than via `uses:`, so Dependabot's `github-actions` ecosystem entry won't auto-bump them - bump manually on a new CVE class or rule-pack update. `zizmor` (workflow security posture) runs non-blocking by design: this repo pins actions by tag, not SHA, and that's its dominant finding class - informational until that's revisited.
 
 The duplication/complexity ratchet job compares each run against a baseline artifact from a prior run via `gh api`; a transient GitHub API error on that lookup used to hard-fail the whole job instead of just skipping the comparison. Both the "list artifacts" and "download artifact zip" calls now fail open (treated as "no baseline yet") - don't re-tighten this to fail closed, a flaky `gh api` call isn't a real quality regression.

@@ -23,6 +23,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
+      # Public repository: no database dump, backup or personal data export
+      # may ever be tracked (the same check as .githooks/pre-commit).
+      - run: sh scripts/check-forbidden-files.sh --tracked
 
   typecheck:
     name: Type check & build

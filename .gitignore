@@ -72,4 +72,16 @@ lizard-blind-spots.json
 /ui-audit-out/
 
 # Personal data exports dropped in for debugging (e.g. /api/my-data). Never commit.
-/dataset/
+dataset/
+
+# Database dumps and encrypted backups, wherever they are dropped. Migrations
+# and their rollbacks are the only SQL that belongs here (also refused by
+# scripts/check-forbidden-files.sh in the pre-commit hook and in CI).
+*.sql
+!prisma/migrations/**/*.sql
+!prisma/rollback/*.sql
+*.sql.gz*
+*.dump
+*.backup
+*.enc
+finalibaba-backup*
