@@ -293,9 +293,10 @@ export default async function AnalyticsPage() {
           <ProjectionChart
             currentNetWorthCents={result.netWorthBeforeTax}
             liquidCents={result.savingsCents}
-            investedCents={result.risques}
+            investedCents={result.risques - BigInt(result.projectionInputs.cryptoCents)}
+            cryptoCents={result.projectionInputs.cryptoCents}
+            vehicles={result.projectionInputs.vehicles}
             annualContributionCents={result.hasDeclaredSavings ? result.monthlySavedCents * BigInt(12) : null}
-            defaultAnnualReturnPct={result.investCAGR !== null ? Math.max(0, Math.round(result.investCAGR * 10) / 10) : 5}
             defaultLiquidReturnPct={
               result.weightedSavingsRatePct !== null ? Math.max(0, Math.round(result.weightedSavingsRatePct * 1000) / 10) : 1.5
             }

@@ -1523,21 +1523,44 @@
   },
   "projectionChart": {
     "title": "Projection à long terme",
-    "heroLabel": "Capital estimé",
-    "investedReturnLabel": "Rendement : investi",
-    "liquidReturnLabel": "Rendement : épargne",
-    "splitNote": "{investedPct}% investi · {liquidPct}% épargne",
-    "splitMethodology": "Répartition basée sur votre allocation actuelle (investissements + crypto vs. livrets/comptes d'épargne uniquement), et appliquée dans les mêmes proportions à votre épargne future : cette appli ne sait pas où va concrètement votre épargne déclarée. Les comptes courants ne sont volontairement pas comptés comme « épargne » : beaucoup sont rémunérés à 0%, donc leur solde est conservé à sa valeur actuelle plutôt que de composer au même rendement qu'un livret. Le solde restant (comptes courants, immobilier, véhicules, moins les crédits qui n'y sont pas déjà rattachés) est conservé à sa valeur actuelle, sans hypothèse de croissance.",
-    "contributionNote": "Basé sur {amount}/an d'épargne déclarée",
-    "noContributionNote": "Aucune épargne mensuelle déclarée : projection basée uniquement sur la croissance du patrimoine actuel",
+    "heroLabel": "Capital estimé (scénario central)",
+    "investedReturnLabel": "Rendement des placements, par scénario",
+    "liquidReturnLabel": "Livrets",
+    "inflationLabel": "Inflation",
+    "unitLabel": "Montants",
+    "unit": {
+      "nominal": "Euros courants",
+      "real": "Euros constants"
+    },
+    "scenario": {
+      "pessimistic": "Pessimiste",
+      "central": "Central",
+      "optimistic": "Optimiste"
+    },
+    "nominalNote": "En euros courants : les montants ne sont pas corrigés de l'inflation.",
+    "realTermsNote": "En euros constants : les montants sont exprimés en pouvoir d'achat d'aujourd'hui.",
+    "rangeNote": "Entre {low} (pessimiste) et {high} (optimiste)",
     "horizonSelectorLabel": "Horizon",
     "horizonOption": "{years} ans",
     "horizonLabel": "Dans {years} ans",
-    "ariaLabel": "Projection du patrimoine net à long terme",
-    "seriesLabel": "Patrimoine projeté",
-    "afterTaxSeriesLabel": "Net d'impôt estimé",
-    "afterTaxCalloutNote": "≈ {amount} net d'impôt",
-    "beforeTaxCalloutNote": "≈ {amount} avant impôt latent"
+    "ariaLabel": "Projection du patrimoine net à long terme, trois scénarios",
+    "afterTaxShort": "net d'impôt",
+    "beforeTaxCalloutNote": "≈ {amount} avant impôt latent",
+    "hypotheses": {
+      "title": "Hypothèses",
+      "invested": "Placements (actions, ETF, épargne salariale) : {pessimistic} % par an (pessimiste), {central} % (central), {optimistic} % (optimiste), constants sur toute la durée.",
+      "savings": "Livrets : {rate} % par an.",
+      "crypto": "Crypto : 0 %, conservée à sa valeur actuelle (aucun rendement projeté, aucun versement).",
+      "vehicles": "Véhicules : décote annuelle de chaque véhicule ({rates}), un véhicule sans décote gardant sa valeur.",
+      "vehiclesNoRate": "Véhicules : valeur actuelle conservée (aucune décote annuelle renseignée).",
+      "fixed": "Comptes courants, immobilier et dettes : valeur actuelle conservée.",
+      "contribution": "Versements : {amount} par an (épargne mensuelle déclarée), répartis comme aujourd'hui : {investedPct} % en placements, {liquidPct} % en livrets.",
+      "noContribution": "Versements : aucun (pas d'épargne mensuelle déclarée), seule la croissance du patrimoine actuel est projetée.",
+      "nominal": "Euros courants : montants non corrigés de l'inflation ({rate} % par an).",
+      "realTerms": "Euros constants : inflation de {rate} % par an déduite.",
+      "tax": "Net d'impôt : taux moyen de {rate} % sur les plus-values projetées, moins l'impôt latent actuel.",
+      "disclaimer": "Simulation à rendements constants, indicative : ce n'est ni une prévision ni un conseil."
+    }
   },
   "openBanking": {
     "connect": "Connecter",

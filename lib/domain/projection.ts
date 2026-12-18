@@ -114,3 +114,86 @@ export function projectNetWorthSplit(params: {
     ),
   }));
 }
+
+/** A car in the projection: its value today and its yearly loss of value. */
+export interface ProjectedVehicle {
+  valueCents: number;
+  /** 0-1 a year; 0 = keeps its value. */
+  annualDepreciationRate: number;
+}
+
+export interface ScenarioRates {
+  pessimistic: number;
+  central: number;
+  optimistic: number;
+}
+
+/**
+ * v2.26. Investments compound at one of three rates, savings at their own;
+ * crypto is held at today's value (no return assumed, no share of future
+ * savings); each car loses its own yearly rate; everything else (current
+ * accounts, property, debts, the cars' own loans) stays as it is today.
+ */
+export interface ScenarioParams {
+  liquidCurrentCents: number;
+  /** Investments and company savings plans, crypto excluded. */
+  investedCurrentCents: number;
+  cryptoCurrentCents: number;
+  vehicles: ProjectedVehicle[];
+  /** The rest of today's net worth, cars' values excluded, held constant. */
+  fixedCurrentCents: number;
+  annualContributionCents: number;
+  liquidReturnRate: number;
+  investedReturnRates: ScenarioRates;
+  horizonYears: number;
+  inflationRate: number;
+  /** Constant euros: every point divided by (1 + inflation)^year. */
+  realTerms: boolean;
+  effectiveTaxRate?: number;
+  currentLatentTaxCents?: number;
+}
+
+export interface ScenarioProjection {
+  pessimistic: ProjectionPoint[];
+  central: ProjectionPoint[];
+  optimistic: ProjectionPoint[];
+}
+
+/** The cars' combined value after `years` of each one's own depreciation. */
+export function vehiclesValueCents(vehicles: ProjectedVehicle[], years: number): number {
+  return vehicles.reduce(
+    (sum, v) => sum + v.valueCents * (1 - Math.min(Math.max(v.annualDepreciationRate, 0), 1)) ** years,
+    0,
+  );
+}
+
+function projectScenario(p: ScenarioParams, investedReturnRate: number): ProjectionPoint[] {
+  const points = projectNetWorthSplit({
+    liquidCurrentCents: p.liquidCurrentCents,
+    investedCurrentCents: p.investedCurrentCents,
+    fixedCurrentCents: p.fixedCurrentCents + p.cryptoCurrentCents,
+    annualContributionCents: p.annualContributionCents,
+    liquidReturnRate: p.liquidReturnRate,
+    investedReturnRate,
+    horizonYears: p.horizonYears,
+    effectiveTaxRate: p.effectiveTaxRate,
+    currentLatentTaxCents: p.currentLatentTaxCents,
+  });
+  return points.map((point) => {
+    const cars = vehiclesValueCents(p.vehicles, point.year);
+    const deflator = p.realTerms ? (1 + p.inflationRate) ** point.year : 1;
+    return {
+      year: point.year,
+      netWorthCents: Math.round((point.netWorthCents + cars) / deflator),
+      netWorthAfterTaxCents: Math.round((point.netWorthAfterTaxCents + cars) / deflator),
+    };
+  });
+}
+
+export function projectScenarios(p: ScenarioParams): ScenarioProjection {
+  return {
+    pessimistic: projectScenario(p, p.investedReturnRates.pessimistic),
+    central: projectScenario(p, p.investedReturnRates.central),
+    optimistic: projectScenario(p, p.investedReturnRates.optimistic),
+  };
+}
