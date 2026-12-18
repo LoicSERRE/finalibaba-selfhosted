@@ -175,3 +175,9 @@ overrides:
   # typescript-estree requested. Lint time only, still bounded to 11.x.
   "minimatch@>=10.0.0 <11.0.8": ">=11.0.8 <12.0.0"
   "minimatch@3.1.5>brace-expansion": ">=1.1.21 <2.0.0"
+  # GHSA-rfgr-cjwv-66j6 (medium) - ReDoS in range parsing. 6.x comes through
+  # @babel/core (styled-jsx under next, so shipped) and the eslint plugins,
+  # 7.x through the build tooling. Each line kept on its own major, raised to
+  # its patch (6.3.2, 7.8.6).
+  "semver@>=6.0.0 <6.3.2": ">=6.3.2 <7.0.0"
+  "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8.0.0"
