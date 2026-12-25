@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Relationship with the private repo
 
-**This repo is the application source.** All features, fixes and migrations are written here - never in the private `Finalibaba` repo and synced over. The private repo only carries the production deploy (`.github/workflows/deploy.yml`, triggered by `repository_dispatch` `image-published` from this repo's `docker.yml`). Because this repo is public, real exports and personal data never land in tests, commits or PRs.
+**This repo is the application source.** All features, fixes and migrations are written here - never in the private `Finalibaba` repo and synced over. The private repo only carries the production compose file. Production deployments consume published releases: a release is deployed only if its `docker.yml` run succeeded (Trivy scan jobs included) and its attached `digests.json` matches the registry digests of the version tag, which is why the `publish-digests` job of `docker.yml` must keep producing that file. Because this repo is public, real exports and personal data never land in tests, commits or PRs.
 
 `scripts/sync-from-upstream.sh` is a leftover from when the flow ran the other way (upstream → here, `rsync --delete`). Don't run it: it would overwrite this repo with an older copy. Its `--exclude` list (`proxy.ts`, `components/layout/sidebar-*.tsx`, `app/api/gocardless/institutions/`, compose files, `.env*.example`, docs, `scripts/`) still shows which files have always been selfhosted-specific.
 
