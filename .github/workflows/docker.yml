@@ -29,8 +29,8 @@ jobs:
   # only runs on push/PR to main, and a release can be published from any
   # commit regardless of what CI said about it. This job re-runs the tests
   # here, as part of the actual publish path, so build-app/build-sync below
-  # (and therefore notify-deploy, which only runs after both) are hard-blocked
-  # if a test fails - no release ever reaches the private deploy pipeline
+  # (and therefore publish-digests, which only runs after both) are hard-blocked
+  # if a test fails - no release ever gets a digests.json, so none is deployed
   # without a green test run against that exact commit.
   test:
     name: Unit tests
@@ -375,7 +375,7 @@ jobs:
   # declared in package.json/requirements.txt, never what's baked into the
   # final image's base layer (node:22-alpine, python:3.14-slim + apk/apt
   # packages). Findings go to the Security tab alongside CodeQL; a
-  # CRITICAL/HIGH finding on the app image also blocks notify-deploy below,
+  # CRITICAL/HIGH finding on the app image also blocks publish-digests below,
   # so an unnoticed regression there can't auto-deploy to prod even though
   # the image itself is already sitting in GHCR by this point.
   #
@@ -412,7 +412,7 @@ jobs:
       # "LoicSERRE" (capitalized). Trivy's reference parser rejects the
       # uppercase outright ("could not parse reference") before it can even
       # pull the image - this broke v1.4.5's deploy the same way v1.4.4's
-      # trivy-action tag typo did: images built and pushed fine, notify-deploy
+      # trivy-action tag typo did: images built and pushed fine, publish-digests
       # never fired.
       - name: Lowercase repository path
         id: repo
@@ -452,31 +452,36 @@ jobs:
           sarif_file: trivy-results.sarif
           category: trivy-${{ matrix.image }}
 
-  notify-deploy:
-    name: Notify private deploy repo
+  publish-digests:
+    name: Publish image digests
     if: github.event_name == 'release'
     needs: [merge-app, merge-sync, trivy-scan]
     runs-on: ubuntu-latest
-    # This job never touches GITHUB_TOKEN - it authenticates to the private
-    # repo via the DEPLOY_DISPATCH_TOKEN secret instead - so it needs none of
-    # the default token's permissions. Explicit {} instead of leaving this
-    # unset (which would inherit the repo/org default, often broader than
-    # needed) is what CodeQL's actions/missing-workflow-permissions check
-    # flags without it.
-    permissions: {}
+    # Attaches `digests.json` ({"app": "sha256:...", "sync": "sha256:..."}) to
+    # the release being published. Deployments consume a release only if this
+    # whole workflow run succeeded - Trivy scan jobs included - and the
+    # digests in this file match what GHCR serves for the version tag; the
+    # file is the record of exactly which images were built and scanned
+    # here. Runs only after both images are pushed and the scans passed, so
+    # a half-built or failing release never gets one. Only this job can write
+    # to the repository (release assets).
+    permissions:
+      contents: write
     steps:
-      # Tells LoicSERRE/Finalibaba's deploy.yml to pull the images just
-      # published above and redeploy - requires a PAT with permission to
-      # dispatch workflows on that repo, stored here as DEPLOY_DISPATCH_TOKEN
-      # (GITHUB_TOKEN can't reach across repos). Fires only after both images
-      # are confirmed pushed, so the private deploy never pulls a half-built
-      # release.
-      - uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4
-        with:
-          token: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
-          repository: LoicSERRE/Finalibaba
-          event-type: image-published
-          client-payload: '{"release": "${{ github.event.release.tag_name }}"}'
+      - name: Attach digests.json to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          APP_DIGEST: ${{ needs.merge-app.outputs.digest }}
+          SYNC_DIGEST: ${{ needs.merge-sync.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for d in "$APP_DIGEST" "$SYNC_DIGEST"; do
+            [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "unexpected digest: $d" >&2; exit 1; }
+          done
+          jq -n --arg app "$APP_DIGEST" --arg sync "$SYNC_DIGEST" '{app: $app, sync: $sync}' > digests.json
+          cat digests.json
+          gh release upload "$TAG" digests.json --repo "$GITHUB_REPOSITORY" --clobber
 
   # PR-only counterparts to build-app/trivy-scan above - build locally
   # (push: false, load: true instead of push: true, single-platform since
