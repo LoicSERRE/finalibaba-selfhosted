@@ -90,7 +90,8 @@ jobs:
       # Docker-network-only.
       # CVE-2026-85394 (python-jose, no fix): see ci.yml - the only consumer
       # reads tokens with get_unverified_claims() and never verifies one.
-      - run: pip-audit -r sync/requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-85394
+      # CVE-2026-137940 (Pillow, no fix): see ci.yml for the reasoning.
+      - run: pip-audit -r sync/requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-85394 --ignore-vuln CVE-2026-137940
       - run: pip install -r sync/requirements.txt -r sync/requirements-dev.txt
       - run: cd sync && python -m pytest
 
