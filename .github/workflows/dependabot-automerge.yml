@@ -1,0 +1,37 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot pull requests that carry only patch or minor updates.
+# GitHub then merges them (squash) as soon as every required check of the "Protect main"
+# ruleset has passed; major updates are left alone and stay manual. Needs "Allow auto-merge"
+# in the repository settings, and no required approval (the owner is the only contributor).
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  automerge:
+    name: Enable auto-merge (patch and minor)
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Grouped pull requests come from the "minor-and-patch" groups of dependabot.yml, which by
+      # construction hold no major update; a single-dependency pull request is checked by its
+      # own update type.
+      - name: Enable auto-merge
+        if: >-
+          steps.meta.outputs.dependency-group == 'minor-and-patch' ||
+          (steps.meta.outputs.dependency-group == '' &&
+          steps.meta.outputs.update-type != 'version-update:semver-major')
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"
