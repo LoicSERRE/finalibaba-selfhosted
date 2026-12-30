@@ -19,10 +19,13 @@ const WINDOW_MS = 15 * 60 * 1000;
 
 /** Max attempts inside the window, per key. */
 export const LOGIN_MAX_ATTEMPTS = 5;
-export const INVITATION_MAX_ATTEMPTS = 10;
 
 /**
  * Counts one attempt against `key`. Returns false once the limit is reached.
+ *
+ * Every step is ONE conditional write, never a read followed by a write: the
+ * database decides, so requests sent in parallel cannot all see the same count
+ * and all pass. Losing a race on a fresh window simply counts on the next try.
  *
  * **Fails OPEN if the database is unreachable**, and that is a deliberate
  * trade worth naming: a limiter that fails closed would turn a database blip
@@ -35,24 +38,25 @@ export async function consumeAttempt(key: string, max: number): Promise<boolean>
   const resetAt = new Date(now.getTime() + WINDOW_MS);
 
   try {
-    const existing = await prisma.rateLimit.findUnique({ where: { key } });
-
-    // Absent or expired: start a fresh window. `upsert` rather than `create`
-    // so two requests racing on the same key cannot collide on the primary
-    // key - the second simply increments what the first wrote.
-    if (!existing || existing.resetAt <= now) {
-      await prisma.rateLimit.upsert({
-        where: { key },
-        create: { key, count: 1, resetAt },
-        update: { count: 1, resetAt },
+    const countOne = () =>
+      prisma.rateLimit.updateMany({
+        where: { key, resetAt: { gt: now }, count: { lt: max } },
+        data: { count: { increment: 1 } },
       });
-      return true;
-    }
+    if ((await countOne()).count === 1) return true;
 
-    if (existing.count >= max) return false;
+    // Closed window: reopened by whichever request gets there first.
+    const reopened = await prisma.rateLimit.updateMany({
+      where: { key, resetAt: { lte: now } },
+      data: { count: 1, resetAt },
+    });
+    if (reopened.count === 1) return true;
 
-    await prisma.rateLimit.update({ where: { key }, data: { count: { increment: 1 } } });
-    return true;
+    const created = await prisma.rateLimit.createMany({ data: [{ key, count: 1, resetAt }], skipDuplicates: true });
+    if (created.count === 1) return true;
+
+    // Another request opened the window in between, or the limit is reached.
+    return (await countOne()).count === 1;
   } catch (e) {
     console.error("[rate-limit] could not record an attempt, allowing it:", e);
     return true;

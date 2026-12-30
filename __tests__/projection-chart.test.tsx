@@ -4,11 +4,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 // v2.26: three scenarios, current or constant euros, and the assumptions
 // spelled out under the chart. Fictional figures throughout.
-vi.mock("next-intl", () => ({
+vi.mock("next-intl", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next-intl")>()),
   useTranslations: (ns: string) => (key: string, vars?: Record<string, unknown>) =>
     vars ? `${ns}.${key}(${Object.values(vars).join("|")})` : `${ns}.${key}`,
 }));
 
+import { createTranslator } from "next-intl";
+import en from "@/messages/en.json";
+import fr from "@/messages/fr.json";
 import { ProjectionChart, type ProjectionChartProps } from "@/components/analytics/projection-chart";
 
 const PROPS: ProjectionChartProps = {
@@ -19,11 +23,14 @@ const PROPS: ProjectionChartProps = {
   vehicles: [{ valueCents: 20_000_00, annualDepreciationRate: 0.08 }],
   annualContributionCents: BigInt(12_000_00),
   defaultLiquidReturnPct: 2.5,
+  returnBasis: { measured: null, referencePct: 7, centralPct: 7 },
   effectiveTaxRate: 0,
   currentLatentTaxCents: 0,
 };
 
 const hypothesis = (key: string) => document.querySelector(`[data-hypothesis="${key}"]`)?.textContent ?? null;
+
+const returnBasis = () => document.querySelector("[data-return-basis]")?.textContent ?? null;
 
 afterEach(cleanup);
 
@@ -64,5 +71,39 @@ describe("ProjectionChart", () => {
     expect(hypothesis("vehicles")).toBeNull();
     expect(hypothesis("contribution")).toBe("projectionChart.hypotheses.noContribution");
     expect(hypothesis("tax")).toBe("projectionChart.hypotheses.tax(30)");
+  });
+
+  it("starts from the measured rate, 3 points under and 2 above, still editable", () => {
+    render(<ProjectionChart {...PROPS} returnBasis={{ measured: { pct: 20, months: 24 }, referencePct: 7, centralPct: 9.17 }} />);
+    expect(hypothesis("invested")).toBe("projectionChart.hypotheses.invested(6.17|9.17|11.17)");
+    expect(returnBasis()).toBe("projectionChart.measuredReturn(20|24|9.17|7)");
+    fireEvent.change(screen.getByLabelText("projectionChart.scenario.central"), { target: { value: "5" } });
+    expect(hypothesis("invested")).toBe("projectionChart.hypotheses.invested(6.17|5|11.17)");
+  });
+
+  it("says so when there is not enough history to measure a return", () => {
+    render(<ProjectionChart {...PROPS} />);
+    expect(returnBasis()).toBe("projectionChart.noMeasuredReturn(7)");
+  });
+});
+
+// The real strings: a rate with decimals has to read as one in each language.
+describe("measured return wording", () => {
+  const vars = { measured: 20, months: 24, central: 9.17, reference: 7 };
+
+  it("reads as asked in French", () => {
+    const t = createTranslator({ locale: "fr", messages: fr, namespace: "projectionChart" });
+    expect(t("measuredReturn", vars)).toBe(
+      "Ton rendement mesuré : 20 %/an sur 24 mois. Taux retenu : 9,17 %, mélangé avec une référence de 7 %.",
+    );
+    expect(t("hypotheses.invested", { pessimistic: 6.17, central: 9.17, optimistic: 11.17 })).toContain("9,17 % (central)");
+  });
+
+  it("reads the same in English, one month in the singular", () => {
+    const t = createTranslator({ locale: "en", messages: en, namespace: "projectionChart" });
+    expect(t("measuredReturn", vars)).toBe(
+      "Your measured return: 20%/year over 24 months. Rate used: 9.17%, blended with a reference of 7%.",
+    );
+    expect(t("measuredReturn", { ...vars, months: 1 })).toContain("over 1 month.");
   });
 });

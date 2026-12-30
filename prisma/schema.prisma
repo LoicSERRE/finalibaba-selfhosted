@@ -1181,10 +1181,15 @@ model UserSettings {
   incomeTaxOption             IncomeTaxOption @default(PFU)
   marginalIncomeTaxRate       Float    @default(0.11)
   socialLeviesRate            Float    @default(0.186)
+  // Long-term projection: the reference return (0-1 ratio) the portfolio's
+  // measured one is blended with, and how many years of history it weighs
+  // (lib/domain/projection.ts blendedReturnRate).
+  projectionReferenceRate     Float    @default(0.07)
+  projectionReferenceYears    Float    @default(10)
   // VESTIGIAL as of v2.0 - TOTP moved to User (per-user 2FA). Kept, not
   // dropped, per this repo's non-destructive-migration convention; the v2
   // migration copies these values onto the owner's User row. No longer read
-  // or written anywhere in app code.
+  // or written anywhere in app code, and emptied in v2.26.
   totpSecret                  String?
   totpEnabled                 Boolean  @default(false)
   totpBackupCodes             String[] @default([])

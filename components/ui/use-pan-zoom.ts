@@ -88,12 +88,8 @@ export function usePanZoom(
 
   const active = width !== null && width < content.width;
   const viewport = active ? viewportFor(content, width) : null;
-  const view =
-    active && viewport
-      ? user?.width === width
-        ? clampView(user.view, content, viewport)
-        : fittedView(content, width)
-      : null;
+  let view: View | null = null;
+  if (active && viewport) view = user?.width === width ? clampView(user.view, content, viewport) : fittedView(content, width);
 
   // Always from the latest view, never the one this render closed over: two
   // fingers send one pointermove each between renders, and with a plain

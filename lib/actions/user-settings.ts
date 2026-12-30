@@ -1,6 +1,7 @@
 "use server";
 
 import { FR_PFU_TOTAL_RATE, FR_SOCIAL_LEVIES_RATE, isCountryCode } from "@/lib/domain/tax-locale";
+import { DEFAULT_RETURN_REFERENCE, MAX_REFERENCE_RATE, MAX_REFERENCE_YEARS } from "@/lib/domain/projection";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { parseCents } from "@/lib/utils/format";
@@ -19,7 +20,17 @@ import { getViewer } from "@/lib/auth-context";
  * its plaintext (audited chain). The form now shows "configured / leave blank
  * to keep" from the booleans and never round-trips the secret.
  */
-const SECRET_SETTINGS_COLUMNS = ["smtpPassword", "ntfyAuthToken", "vapidPrivateKey", "vapidPublicKey"] as const;
+const SECRET_SETTINGS_COLUMNS = [
+  "smtpPassword",
+  "ntfyAuthToken",
+  "vapidPrivateKey",
+  "vapidPublicKey",
+  // Vestigial since v2.0 (they moved to User) and emptied since v2.26, but
+  // still columns of the row this returns.
+  "totpSecret",
+  "totpBackupCodes",
+  "appLockChallenge",
+] as const;
 
 export async function getUserSettings() {
   const viewer = await getViewer();
@@ -96,7 +107,19 @@ export async function updateTaxSettings(formData: FormData) {
   });
 }
 
-/** Only the columns these two forms own - spelled out rather than derived from
+export async function updateProjectionSettings(formData: FormData) {
+  // Unreadable is the default rather than NaN, which would blank the chart.
+  const bounded = (field: string, scale: number, max: number, fallback: number) => {
+    const value = Number.parseFloat((formData.get(field) as string) ?? "") / scale;
+    return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : fallback;
+  };
+  await writeUserSettings({
+    projectionReferenceRate: bounded("projectionReferenceRate", 100, MAX_REFERENCE_RATE, DEFAULT_RETURN_REFERENCE.referenceRate),
+    projectionReferenceYears: bounded("projectionReferenceYears", 1, MAX_REFERENCE_YEARS, DEFAULT_RETURN_REFERENCE.referenceYears),
+  });
+}
+
+/** Only the columns these forms own - spelled out rather than derived from
  *  Prisma's update input, which permits field-update operators that the create
  *  half of the upsert below cannot accept. */
 type UserSettingsPatch = {
@@ -107,6 +130,8 @@ type UserSettingsPatch = {
   taxRatePea?: number;
   taxRateCto?: number;
   taxRateCrypto?: number;
+  projectionReferenceRate?: number;
+  projectionReferenceYears?: number;
 };
 
 async function writeUserSettings(data: UserSettingsPatch) {

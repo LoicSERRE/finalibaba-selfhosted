@@ -95,6 +95,33 @@ async function checkLoanAlerts(settings: UserSettingsModel, accountIds: string[]
 }
 
 
+/** Every check for one user: thresholds, channels and figures are all theirs. */
+async function checkUser(userId: string): Promise<string[]> {
+  const [settings, accountIds] = await Promise.all([
+    prisma.userSettings.upsert({
+      where: { userId },
+      create: { userId },
+      update: {},
+    }),
+    baseAccountIds(userId),
+  ]);
+
+  const netWorthFired = await checkNetWorthAlert(settings, accountIds);
+  const loansFired = await checkLoanAlerts(settings, accountIds);
+  const syncFailuresFired = await checkSyncFailures(settings);
+  const sectorDataFired = await checkSectorDataHealth(settings);
+  const customRulesFired = await checkCustomAlertRules(settings, accountIds);
+  const pricesFired = await checkPriceIncreaseAlerts(settings, accountIds);
+
+  return [
+    ...(netWorthFired ? ["net_worth_threshold"] : []),
+    ...loansFired.map((id) => `loan_nearly_paid_off:${id}`),
+    ...syncFailuresFired.map((source) => `sync_failure:${source}`),
+    ...sectorDataFired.map((source) => `sync_failure:${source}`),
+    ...customRulesFired,
+    ...pricesFired.map((id) => `price_increase:${id}`),
+  ];
+}
 
 export async function POST(req: NextRequest) {
   if (!isInternalRequest(req)) {
@@ -116,30 +143,12 @@ export async function POST(req: NextRequest) {
   const fired: string[] = [];
 
   for (const user of users) {
-    const [settings, accountIds] = await Promise.all([
-      prisma.userSettings.upsert({
-        where: { userId: user.id },
-        create: { userId: user.id },
-        update: {},
-      }),
-      baseAccountIds(user.id),
-    ]);
-
-    const netWorthFired = await checkNetWorthAlert(settings, accountIds);
-    const loansFired = await checkLoanAlerts(settings, accountIds);
-    const syncFailuresFired = await checkSyncFailures(settings);
-    const sectorDataFired = await checkSectorDataHealth(settings);
-    const customRulesFired = await checkCustomAlertRules(settings, accountIds);
-    const pricesFired = await checkPriceIncreaseAlerts(settings, accountIds);
-
-    fired.push(
-      ...(netWorthFired ? ["net_worth_threshold"] : []),
-      ...loansFired.map((id) => `loan_nearly_paid_off:${id}`),
-      ...syncFailuresFired.map((source) => `sync_failure:${source}`),
-      ...sectorDataFired.map((source) => `sync_failure:${source}`),
-      ...customRulesFired,
-      ...pricesFired.map((id) => `price_increase:${id}`),
-    );
+    // One user's unusable data must not cost everybody after them their alerts.
+    try {
+      fired.push(...(await checkUser(user.id)));
+    } catch (e) {
+      console.error(`[alerts] check failed for user ${user.id}:`, e);
+    }
   }
 
   return NextResponse.json({ ok: true, fired });

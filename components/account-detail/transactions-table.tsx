@@ -124,22 +124,25 @@ export function TransactionsTable({
             actions={[
               ...(readOnly
                 ? []
-                : [<TransactionNoteButton key="note" transactionId={tx.id} label={tx.label ?? ""} note={tx.note} tags={tx.tags} suggestions={tagSuggestions} />]),
+                : [{ id: "note", node: <TransactionNoteButton transactionId={tx.id} label={tx.label ?? ""} note={tx.note} tags={tx.tags} suggestions={tagSuggestions} /> }]),
               ...(showIncomeColumn
                 ? [
-                    tx.amountCents > BigInt(0) ? (
-                      <MarkAsIncomeButton
-                        transactionId={tx.id}
-                        accountType={accountType}
-                        amountEuro={centsToEuro(tx.amountCents)}
-                        date={tx.date.toISOString().slice(0, 10)}
-                        alreadyMarked={!!tx.incomeEvent}
-                      />
-                    ) : null,
+                    {
+                      id: "income",
+                      node: tx.amountCents > BigInt(0) ? (
+                        <MarkAsIncomeButton
+                          transactionId={tx.id}
+                          accountType={accountType}
+                          amountEuro={centsToEuro(tx.amountCents)}
+                          date={tx.date.toISOString().slice(0, 10)}
+                          alreadyMarked={!!tx.incomeEvent}
+                        />
+                      ) : null,
+                    },
                   ]
                 : []),
               ...(showManualColumn
-                ? [isManualEntry(tx.syncId) ? <DeleteManualEntryButton transactionId={tx.id} /> : null]
+                ? [{ id: "delete", node: isManualEntry(tx.syncId) ? <DeleteManualEntryButton transactionId={tx.id} /> : null }]
                 : []),
             ]}
           />

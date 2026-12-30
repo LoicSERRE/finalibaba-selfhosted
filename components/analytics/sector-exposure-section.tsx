@@ -101,11 +101,7 @@ export function SectorExposureSection({
         <InfoTooltip>{t("sectorExposure.footnote")}</InfoTooltip>
       </h3>
 
-      <div
-        className="flex h-3 rounded-full gap-0.5"
-        role="group"
-        aria-label={t("sectorExposure.ariaLabel")}
-      >
+      <fieldset className="flex h-3 min-w-0 rounded-full gap-0.5" aria-label={t("sectorExposure.ariaLabel")}>
         {rows.map((r, i) => {
           const pct = (Number(r.cents) / Number(totalCents)) * 100;
           const label = t(`sectorExposure.sectors.${r.key}` as Parameters<typeof t>[0]);
@@ -122,7 +118,7 @@ export function SectorExposureSection({
             </button>
           );
         })}
-      </div>
+      </fieldset>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
         {rows.map((r) => {

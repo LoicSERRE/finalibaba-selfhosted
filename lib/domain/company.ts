@@ -95,17 +95,25 @@ export function parseBirthDate(value: unknown): Date | null {
   return year >= 1900 && year <= 2100 ? d : null;
 }
 
+/** Left out, null and an emptied field all mean "not given". */
+function isOptionalBirthDate(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || parseBirthDate(value) !== null;
+}
+
+function validateRow(row: CapTableRow): CapTableError | null {
+  if (typeof row !== "object" || row === null) return "name_required";
+  const named = validateCompanyName(row.name);
+  if (!named.ok) return named.error;
+  if (!isPartCount(row.parts)) return "parts_invalid";
+  if (!isCurrentAccount(row.currentAccountCents)) return "current_account_invalid";
+  return isOptionalBirthDate(row.birthDate) ? null : "birth_date_invalid";
+}
+
 function validateRows(rows: CapTableRow[]): CapTableError | null {
   const users = new Set<string>();
   for (const row of rows) {
-    if (typeof row !== "object" || row === null) return "name_required";
-    const named = validateCompanyName(row.name);
-    if (!named.ok) return named.error;
-    if (!isPartCount(row.parts)) return "parts_invalid";
-    if (!isCurrentAccount(row.currentAccountCents)) return "current_account_invalid";
-    if (row.birthDate !== undefined && row.birthDate !== null && row.birthDate !== "" && !parseBirthDate(row.birthDate)) {
-      return "birth_date_invalid";
-    }
+    const error = validateRow(row);
+    if (error) return error;
     if (row.userId) {
       if (users.has(row.userId)) return "duplicate_user";
       users.add(row.userId);
@@ -541,7 +549,7 @@ export function withCompaniesGroup(institutions: AccountGroup[], allShares: read
  */
 export const IS_REDUCED_RATE = 0.15;
 export const IS_STANDARD_RATE = 0.25;
-export const IS_REDUCED_CEILING_CENTS = BigInt(42_500_00);
+export const IS_REDUCED_CEILING_CENTS = BigInt(4_250_000); // 42 500 EUR
 
 export function corporateTaxCents(gainCents: bigint): bigint {
   if (gainCents <= BigInt(0)) return BigInt(0);

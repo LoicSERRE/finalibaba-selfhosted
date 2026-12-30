@@ -18,7 +18,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
-import { baseCurrency, currencySymbol, initialBaseCurrency, parseBaseCurrency } from "@/lib/utils/base-currency";
+import { baseCurrency, currencySymbol, parseBaseCurrency } from "@/lib/utils/base-currency";
 import { withCurrencySymbol } from "@/lib/domain/currency-labels";
 import { formatCurrency } from "@/lib/utils/format";
 import { settleBaseCurrency } from "@/lib/services/instance-config";
@@ -58,10 +58,12 @@ describe("which bases are accepted", () => {
 describe("the first boot", () => {
   // Every figure stored before v2.19 is EUR: adopting another base over them
   // would relabel them, not convert them.
-  it("takes BASE_CURRENCY on a fresh install, EUR once data exists", () => {
-    expect(initialBaseCurrency("USD", false)).toBe("USD");
-    expect(initialBaseCurrency("USD", true)).toBe("EUR");
-    expect(initialBaseCurrency(undefined, false)).toBe("EUR");
+  it("stores EUR on a fresh install that names no base", async () => {
+    delete process.env.BASE_CURRENCY;
+    findUniqueMock.mockResolvedValue(null);
+    countMock.mockResolvedValue(0);
+    expect(await settleBaseCurrency()).toEqual({ base: "EUR", requested: "EUR" });
+    expect(upsertMock.mock.calls[0][0].create).toEqual({ id: "singleton", baseCurrency: "EUR" });
   });
 
   it("stores the requested base on a fresh install", async () => {

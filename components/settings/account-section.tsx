@@ -52,6 +52,7 @@ export function AccountSection({
     if (!result.ok) {
       const known: Record<typeof result.error, string> = {
         invalid_current_password: t("errorWrongPassword"),
+        too_many_attempts: t("errorTooManyAttempts"),
         username_required: t("errorUsernameRequired"),
         auth_disabled: t("errorAuthDisabled"),
         unexpected: t("errorUnexpected"),

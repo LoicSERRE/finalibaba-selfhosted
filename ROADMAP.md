@@ -1,6 +1,6 @@
 # Roadmap - Finalibaba Self-Hosted
 
-Current release: **v2.23.0**
+Current release: **v2.26.0**
 
 [SemVer](https://semver.org): `vX.Y` adds features, `vX.Y.Z` fixes. v2.0 was the one breaking change (multi-user).
 
@@ -34,6 +34,17 @@ Demand-driven, not scheduled. Each needs a real user asking, or a materially big
 - **Study what the remaining deferred cleanups would actually buy.** Each was skipped for a stated reason, and the reasons are worth re-testing rather than inheriting: mocking Prisma across `lib/actions/*` (23 files) to lift coverage, driving the lizard warning count down, and testing the thin wrappers. The common objection is that each optimises a metric rather than the code. What is missing is a measurement of the other side: what maintainability, speed or clarity would genuinely improve if they were done. (The harness objection that covered two more of these was measured in v2.10.5 and did not survive.)
 
 ---
+
+## v2.26.0 - A wider security audit, and a projection from your own history
+
+- **Security audit** widened to the sync service, the containers, the scripts and the release pipeline, recorded in `dev-docs/multi-user-and-security.md`: access between users, attempt limits, outbound requests, what an associate sees of a company's manager. Every fix has a test that failed on the previous version.
+- **The projection starts from the portfolio's measured return**, blended with a reference return until the history is long enough to speak for itself. Both settings are in Settings → Profile.
+- **Six portfolio alert rule kinds.**
+- **Trade Republic live updates**: an account push no longer ends the listening session it arrives on.
+- **Releases**: `latest` only moves once both images, on both platforms, have passed their scan.
+- **Pre-tag audit**: every scanner at zero, SonarQube 26.8 cleared, lizard at 22 / 56, JS coverage 84.38%, Python 75%.
+
+v2.24 and v2.25: see the [release notes](https://github.com/LoicSERRE/finalibaba-selfhosted/releases).
 
 ## v2.23.0 - Companies, and a security audit before them
 

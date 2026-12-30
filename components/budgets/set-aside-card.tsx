@@ -1,3 +1,4 @@
+import { ProgressBar } from "@/components/ui/progress-bar";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { centsToEuro, formatCurrency } from "@/lib/utils/format";
@@ -104,17 +105,13 @@ export async function SetAsideCard({ setAside, categories, months }: Props) {
                 )}
               </p>
               {targetCents !== null && (
-                // Same markup as CategoryCard's bar - see the S6819 note there.
-                <div
-                  className="h-1.5 bg-[var(--surface-elevated)] rounded-full overflow-hidden"
-                  role="progressbar"
-                  aria-valuenow={Math.min(pct, 100)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label={`${category.name}: ${pct}%`}
-                >
-                  <div className="h-full rounded-full" style={{ width: `${Math.min(pct, 100)}%`, background: category.color }} />
-                </div>
+                <ProgressBar
+                  value={Math.min(pct, 100)}
+                  max={100}
+                  label={`${category.name}: ${pct}%`}
+                  fillClassName="rounded-full"
+                  fillColor={category.color}
+                />
               )}
             </li>
           );

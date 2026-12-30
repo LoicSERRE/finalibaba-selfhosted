@@ -212,6 +212,11 @@ export interface CompanyPageDismemberment {
   bareOwnerId: string;
 }
 
+function linkState(associate: { userId: string | null; linkAcceptedAt: Date | null }): "accepted" | "pending" | null {
+  if (!associate.userId) return null;
+  return associate.linkAcceptedAt ? "accepted" : "pending";
+}
+
 /**
  * Everything the company page shows, or null when the viewer may not see it -
  * a missing company and somebody else's give the same null (notFound()).
@@ -240,7 +245,7 @@ export async function loadCompanyPage(userId: string, companyId: string, intlLoc
       bareParts: stake.bareOwnerships.reduce((s, b) => s + b.parts, 0),
       weight: weightedParts(stake, now).div(totalParts).toNumber(),
       isViewer: a.userId === userId,
-      link: a.userId ? (a.linkAcceptedAt ? "accepted" : "pending") : null,
+      link: linkState(a),
       username: isManager ? (a.user?.username ?? null) : null,
       currentAccountCents: Number(a.currentAccountCents),
       birthDate: isManager && a.birthDate ? a.birthDate.toISOString().slice(0, 10) : null,

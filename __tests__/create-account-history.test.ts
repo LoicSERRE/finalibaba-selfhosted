@@ -63,3 +63,36 @@ describe("the first balance row at creation", () => {
     expect(h.balanceCreate).not.toHaveBeenCalled();
   });
 });
+
+// Out of the edit dialog's bounds, a term made every later calculation throw,
+// the alert check of the whole instance included.
+describe("a loan's terms at creation", () => {
+  const loan = { name: "Prêt", type: "LOAN", loanAmount: "72400", loanTaeg: "2", loanDurationMonths: "240" };
+
+  it.each([
+    [{ loanTaeg: "Infinity" }, "invalid_rate"],
+    [{ loanTaeg: "1e300" }, "invalid_rate"],
+    [{ loanTaeg: "-5" }, "invalid_rate"],
+    [{ loanDurationMonths: "0" }, "invalid_duration"],
+    [{ loanDurationMonths: "999999999" }, "invalid_duration"],
+    [{ loanDeferralMonths: "240" }, "invalid_deferral"],
+    [{ loanAmount: "-1" }, "invalid_amount"],
+    [{ loanStartDate: "+275760-09-13" }, "invalid_date"],
+  ])("refuses %o", async (over, error) => {
+    await expect(createAccount(form({ ...loan, ...over }))).resolves.toEqual({ ok: false, error });
+    expect(h.accountCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores them, and the amount as what is owed", async () => {
+    await createAccount(form({ ...loan, loanStartDate: "2026-01-05" }));
+    expect(h.accountCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        liabilityCents: BigInt(72_400_00),
+        loanAmountCents: BigInt(72_400_00),
+        loanTaeg: 2,
+        loanDurationMonths: 240,
+        loanDeferralMonths: 0,
+      }),
+    });
+  });
+});

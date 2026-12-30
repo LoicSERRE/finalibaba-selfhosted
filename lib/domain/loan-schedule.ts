@@ -65,8 +65,8 @@ function project({ capitalCents, r, deferralMonths, paymentCents, insuranceCents
   for (let month = 1; remaining > 0 && month <= MAX_MONTHS; month++) {
     const interest = Math.round(remaining * r);
     const deferral = month <= deferralMonths;
-    const settles = month === termMonths;
-    const principal = deferral ? 0 : settles ? remaining : Math.min(remaining, Math.max(0, paymentCents - interest));
+    let principal = 0;
+    if (!deferral) principal = month === termMonths ? remaining : Math.min(remaining, Math.max(0, paymentCents - interest));
     remaining -= principal;
     rows.push({
       month,

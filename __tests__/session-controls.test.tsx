@@ -35,6 +35,12 @@ function revokeButton() {
   return screen.getByRole("button", { name: /revokeAction/ });
 }
 
+/** Where a success is announced: politely, and never through an <output> (a
+ *  form reset empties it, and React resets the form once its action has run). */
+function politeRegion() {
+  return document.querySelector('[aria-live="polite"]');
+}
+
 describe("sign out everywhere", () => {
   it("shows the action's own error key, translated, when it reports one", async () => {
     revokeMock.mockResolvedValue({ ok: false, error: "revoke_failed" });
@@ -68,7 +74,7 @@ describe("sign out everywhere", () => {
   it("shows nothing before anything was attempted", () => {
     render(<SessionControls isAdmin={false} requireTwoFactor={false} />);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(politeRegion()).toBeNull();
   });
 });
 
@@ -85,7 +91,7 @@ describe("the instance 2FA policy", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: /save/ }));
 
-    expect((await screen.findByRole("status")).textContent).toContain("policySavedRequired");
+    await waitFor(() => expect(politeRegion()?.textContent).toContain("policySavedRequired"));
     // The checkbox value actually reached the action.
     await waitFor(() => expect(policyMock).toHaveBeenCalled());
     const sent = policyMock.mock.calls[0][0] as FormData;

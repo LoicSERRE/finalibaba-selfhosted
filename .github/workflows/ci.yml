@@ -112,9 +112,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The version the image ships, so what is tested is what runs.
+      - id: python
+        run: echo "version=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' sync/Dockerfile | head -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: ${{ steps.python.outputs.version }}
       - run: pip install -r sync/requirements.txt -r sync/requirements-dev.txt
       # Prisma owns the schema, so it is what creates it here too - a
       # hand-written CREATE TABLE would drift from the real one silently.
@@ -168,9 +171,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The version the image ships, so what is tested is what runs.
+      - id: python
+        run: echo "version=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' sync/Dockerfile | head -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: ${{ steps.python.outputs.version }}
       # -r reads pinned versions straight from requirements.txt against the
       # OSV/PyPI vulnerability DB - no need to actually install the (heavy,
       # playwright/woob-carrying) package set just to audit it. pytr is a

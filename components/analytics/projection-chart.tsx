@@ -15,9 +15,11 @@ import {
 import { useTranslations } from "next-intl";
 import {
   projectScenarios,
+  scenarioRatesAround,
   vehiclesValueCents,
   type ProjectedVehicle,
   type ProjectionPoint,
+  type ProjectionReturnBasis,
   type ScenarioRates,
 } from "@/lib/domain/projection";
 import { formatCurrency } from "@/lib/utils/format";
@@ -25,8 +27,6 @@ import { ProjectionHypotheses } from "@/components/analytics/projection-hypothes
 
 const HORIZONS = [10, 20, 30, 40] as const;
 const DEFAULT_HORIZON_YEARS = 30;
-/** Invested return per scenario, % a year (v2.26). */
-const DEFAULT_RATES: ScenarioRates = { pessimistic: 4, central: 7, optimistic: 9 };
 const DEFAULT_INFLATION_PCT = 2;
 const SCENARIOS = ["pessimistic", "central", "optimistic"] as const;
 type Scenario = (typeof SCENARIOS)[number];
@@ -48,6 +48,8 @@ export interface ProjectionChartProps {
   annualContributionCents: bigint | null;
   /** The balance-weighted rate of the savings accounts, % a year. */
   defaultLiquidReturnPct: number;
+  /** The starting central rate, and the measured return it comes from. */
+  returnBasis: ProjectionReturnBasis;
   /** Gain-weighted latent-tax rate (0-1); 0 hides the after-tax figures. */
   effectiveTaxRate: number;
   currentLatentTaxCents: number;
@@ -55,13 +57,14 @@ export interface ProjectionChartProps {
 
 /**
  * Long-term projection (v1.14, scenarios v2.26): an exploration tool, its
- * assumptions typed live and never stored. Three invested returns, a savings
- * return, inflation for constant euros, and the assumptions spelled out under
- * the chart (lib/domain/projection.ts projectScenarios).
+ * assumptions typed live and never stored. Three invested returns starting
+ * around the portfolio's own (projectionReturnBasis), a savings return,
+ * inflation for constant euros, and the assumptions spelled out under the
+ * chart (lib/domain/projection.ts projectScenarios).
  */
 export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
   const t = useTranslations("projectionChart");
-  const [rates, setRates] = useState<ScenarioRates>(DEFAULT_RATES);
+  const [rates, setRates] = useState<ScenarioRates>(() => scenarioRatesAround(props.returnBasis.centralPct));
   const [liquidReturnPct, setLiquidReturnPct] = useState(props.defaultLiquidReturnPct);
   const [inflationPct, setInflationPct] = useState(DEFAULT_INFLATION_PCT);
   const [realTerms, setRealTerms] = useState(false);
@@ -112,6 +115,7 @@ export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
           t={t}
           rates={rates}
           onRates={setRates}
+          returnBasis={props.returnBasis}
           liquidReturnPct={liquidReturnPct}
           onLiquidReturnPct={setLiquidReturnPct}
           inflationPct={inflationPct}
@@ -158,6 +162,7 @@ interface RateInputProps {
   min?: number;
 }
 
+/** No spinner on the input: it reserves the room a rate like 11.79 needs in a third of the column. */
 function RateInput({ id, label, value, onChange, min = 0 }: Readonly<RateInputProps>) {
   return (
     <div>
@@ -172,7 +177,7 @@ function RateInput({ id, label, value, onChange, min = 0 }: Readonly<RateInputPr
           step="0.5"
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full min-w-0 min-h-[44px] bg-transparent text-lg font-semibold text-[var(--foreground)] focus:outline-none tabular-nums"
+          className="w-full min-w-0 min-h-[44px] bg-transparent text-lg font-semibold text-[var(--foreground)] focus:outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
         <span className="text-sm text-[var(--muted)] shrink-0">%</span>
       </div>
@@ -218,10 +223,32 @@ function Segmented({ label, options, value, onChange, columns }: Readonly<Segmen
   );
 }
 
+interface ReturnBasisNoteProps {
+  t: T;
+  basis: ProjectionReturnBasis;
+}
+
+/** Where the starting central rate comes from; typing another one leaves it as is. */
+function ReturnBasisNote({ t, basis }: Readonly<ReturnBasisNoteProps>) {
+  return (
+    <p data-return-basis className="text-xs text-[var(--muted)] mt-2">
+      {basis.measured === null
+        ? t("noMeasuredReturn", { reference: basis.referencePct })
+        : t("measuredReturn", {
+            measured: basis.measured.pct,
+            months: basis.measured.months,
+            central: basis.centralPct,
+            reference: basis.referencePct,
+          })}
+    </p>
+  );
+}
+
 interface ProjectionControlsProps {
   t: T;
   rates: ScenarioRates;
   onRates: (rates: ScenarioRates) => void;
+  returnBasis: ProjectionReturnBasis;
   liquidReturnPct: number;
   onLiquidReturnPct: (value: number) => void;
   inflationPct: number;
@@ -250,6 +277,7 @@ function ProjectionControls(p: Readonly<ProjectionControlsProps>) {
             />
           ))}
         </div>
+        <ReturnBasisNote t={t} basis={p.returnBasis} />
       </fieldset>
       <div className="grid grid-cols-2 gap-3">
         <RateInput id="projection-return-liquid" label={t("liquidReturnLabel")} value={p.liquidReturnPct} onChange={p.onLiquidReturnPct} />

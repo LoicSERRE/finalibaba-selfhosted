@@ -48,6 +48,6 @@ export const GO_WINDOW_MS = 1500;
  * pressed and when.
  */
 export function goTarget(previous: { key: string; at: number } | null, key: string, now: number): string | null {
-  if (!previous || previous.key !== "g" || now - previous.at > GO_WINDOW_MS) return null;
+  if (previous?.key !== "g" || now - previous.at > GO_WINDOW_MS) return null;
   return GO_SHORTCUTS[key.toLowerCase()] ?? null;
 }

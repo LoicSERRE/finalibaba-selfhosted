@@ -81,9 +81,10 @@ export function cryptoGlobalGains(disposals: readonly CryptoDisposal[]): CryptoG
     carry += costOut - fraction;
     const gain = proceeds - fraction;
     // Split back by proceeds; the last sale takes the rounding.
+    const divisor = proceeds === ZERO ? BigInt(1) : proceeds;
     let given = ZERO;
     group.forEach((i, k) => {
-      const share = k === group.length - 1 ? gain - given : (gain * disposals[i].proceedsCents) / (proceeds === ZERO ? BigInt(1) : proceeds);
+      const share = k === group.length - 1 ? gain - given : (gain * disposals[i].proceedsCents) / divisor;
       given += share;
       gains[i] = { gainCents: share, approximate: false };
     });

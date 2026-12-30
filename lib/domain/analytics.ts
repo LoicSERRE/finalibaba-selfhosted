@@ -513,7 +513,7 @@ function withCompanyShares(
 /** Net worth since the start of `now`'s year, from the month-end history alone. */
 function computeYearChange(monthlyHistory: MonthlyHistoryPoint[], now: Date): YearChange | null {
   const january = `${now.getUTCFullYear()}-01`;
-  const before = monthlyHistory.filter((p) => p.month < january).at(-1);
+  const before = monthlyHistory.findLast((p) => p.month < january);
   const start = before ?? monthlyHistory.find((p) => p.month >= january);
   const end = monthlyHistory.at(-1);
   if (!start || !end || start === end) return null;

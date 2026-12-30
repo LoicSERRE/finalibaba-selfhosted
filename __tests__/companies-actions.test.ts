@@ -313,7 +313,9 @@ describe("transferCompanyManagement", () => {
     expect(h.company.update).toHaveBeenCalledWith({ where: { id: COMPANY }, data: { managerUserId: "user-b" } });
     expect(h.institution.updateMany).toHaveBeenCalledWith({ where: { companyId: COMPANY }, data: { userId: "user-b" } });
     expect(h.account.updateMany).toHaveBeenCalledWith({ where: { companyId: COMPANY }, data: { userId: "user-b" } });
-    expect(h.alertRule.deleteMany).toHaveBeenCalledWith({ where: { userId: MANAGER, accountId: { in: ["sci-bank"] } } });
+    expect(h.alertRule.deleteMany).toHaveBeenCalledWith({
+      where: { userId: MANAGER, OR: [{ accountId: { in: ["sci-bank"] } }, { holding: { accountId: { in: ["sci-bank"] } } }] },
+    });
     // The company's categories become the new manager's, in the same transaction.
     expect(handover.move).toHaveBeenCalledWith(expect.anything(), ["sci-bank"], MANAGER, "user-b");
   });

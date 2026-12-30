@@ -12,6 +12,7 @@ import {
   getViewer,
   VIEWING_PORTFOLIO_COOKIE,
 } from "@/lib/auth-context";
+import { rulesOnAccountsWhere } from "@/lib/services/alerts/rule-query";
 import { assertId, assertOptionalId } from "@/lib/domain/action-input";
 import { normalizeUsername } from "@/lib/domain/users";
 import {
@@ -87,6 +88,20 @@ type ResolvedAssociate = {
   returning?: boolean;
 };
 
+/** The user a client row names: the caller, a typed username, or nobody. */
+async function resolveLinkedUser(
+  viewerId: string,
+  row: Record<string, unknown>,
+): Promise<{ ok: true; userId: string | null } | CompanyFailure> {
+  if (row.self === true) return { ok: true, userId: viewerId };
+  if (typeof row.username !== "string" || !row.username.trim()) return { ok: true, userId: null };
+  const user = await prisma.user.findUnique({
+    where: { username: normalizeUsername(row.username) },
+    select: { id: true },
+  });
+  return user ? { ok: true, userId: user.id } : { ok: false, error: "no_such_user" };
+}
+
 /**
  * Client rows to associates, resolving a typed username to a user the same
  * way sharing does (one "no_such_user" whatever the name). A link to anyone
@@ -104,17 +119,9 @@ async function resolveAssociates(
     const r = item as Record<string, unknown>;
     const named = validateCompanyName(r.name);
     if (!named.ok) return named;
-    let userId: string | null = null;
-    if (r.self === true) {
-      userId = viewerId;
-    } else if (typeof r.username === "string" && r.username.trim()) {
-      const user = await prisma.user.findUnique({
-        where: { username: normalizeUsername(r.username) },
-        select: { id: true },
-      });
-      if (!user) return { ok: false, error: "no_such_user" };
-      userId = user.id;
-    }
+    const linked = await resolveLinkedUser(viewerId, r);
+    if (!linked.ok) return linked;
+    const { userId } = linked;
     if (userId === viewerId && ++selfCount > 1) return { ok: false, error: "self_twice" };
     rows.push({
       id: assertOptionalId(r.id),
@@ -314,7 +321,7 @@ export async function saveCapTable(
     const associateIds: string[] = [];
     for (const row of rows) {
       const previous = row.id ? byId.get(row.id) : undefined;
-      const sameLink = previous !== undefined && previous.userId === row.userId && !row.returning;
+      const sameLink = previous?.userId === row.userId && !row.returning;
       let linkAcceptedAt: Date | null = null;
       if (row.acceptedNow) linkAcceptedAt = previous?.linkAcceptedAt ?? new Date();
       else if (sameLink) linkAcceptedAt = previous.linkAcceptedAt;
@@ -496,7 +503,7 @@ export async function transferCompanyManagement(
       await tx.company.update({ where: { id: companyId }, data: { managerUserId: nextUserId } });
       await tx.institution.updateMany({ where: { companyId }, data: { userId: nextUserId } });
       await tx.account.updateMany({ where: { companyId }, data: { userId: nextUserId } });
-      await tx.alertRule.deleteMany({ where: { userId: viewer.id, accountId: { in: accountIds } } });
+      await tx.alertRule.deleteMany({ where: rulesOnAccountsWhere(viewer.id, accountIds) });
       await tx.goal.deleteMany({ where: { userId: viewer.id, accountId: { in: accountIds } } });
       // Their transactions keep their categories, as the new manager's own.
       await moveCompanyCategories(tx, accountIds, viewer.id, nextUserId);

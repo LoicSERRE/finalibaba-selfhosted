@@ -90,11 +90,14 @@ def test_a_position_that_disappears_is_a_sale_at_its_whole_cost_basis(cur, portf
 
     assert record_disposals(cur, portfolio, before, DAY) == 1
     [sale] = _sales(cur, portfolio)
-    assert sale["ticker"] == "XX000000000A" and sale["name"] == "Fonds A"
+    assert sale["ticker"] == "XX000000000A"
+    assert sale["name"] == "Fonds A"
     assert Decimal(sale["quantity"]) == 100
     assert sale["costBasisCents"] == 8_000_00
     assert sale["proceedsCents"] == 10_000_00  # estimated at the last price
-    assert sale["source"] == "SYNC" and sale["estimated"] is True and sale["transactionId"] is None
+    assert sale["source"] == "SYNC"
+    assert sale["estimated"] is True
+    assert sale["transactionId"] is None
 
 
 def test_a_position_that_shrinks_is_a_sale_of_the_difference_at_average_cost(cur, portfolio):
@@ -149,7 +152,8 @@ def test_the_broker_credit_replaces_the_estimate_once(cur, portfolio):
     assert match_sale_credits(cur, cash, [portfolio]) == 1
     [sale] = _sales(cur, portfolio)
     assert sale["proceedsCents"] == 9_990_00
-    assert sale["transactionId"] == credit and sale["estimated"] is False
+    assert sale["transactionId"] == credit
+    assert sale["estimated"] is False
     assert match_sale_credits(cur, cash, [portfolio]) == 0  # a second sync changes nothing
 
 

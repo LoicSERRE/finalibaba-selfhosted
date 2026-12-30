@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 import { consumeBackupCode, consumeTotpCode } from "@/lib/services/two-factor";
-import { OWNER_USER_ID } from "@/lib/domain/users";
+import { normalizeUsername, OWNER_USER_ID } from "@/lib/domain/users";
 import { TOTP_REQUIRED } from "@/lib/domain/auth-constants";
 import { clientIpFromHeaders, trustedProxyCountFromEnv } from "@/lib/domain/client-ip";
 
@@ -118,7 +118,9 @@ export const authOptions: NextAuthOptions = {
         const password = credentials?.password as string;
         if (!password) return null;
 
-        const username = ((credentials?.username as string) || "").trim() || undefined;
+        // Same normalisation as at sign-up, so one account has one spelling here:
+        // the lookup matches it, and so does the attempt counter.
+        const username = normalizeUsername((credentials?.username as string) || "") || undefined;
         const ip = getClientIp(req?.headers);
         // Keyed per (ip, username), not ip alone: with several accounts on
         // one instance, an ip-only bucket lets one attacker's failures lock
@@ -165,17 +167,16 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.userId = (user as { id: string }).id;
         token.role = (user as { role?: string }).role ?? "MEMBER";
+        // Stamped once, at sign-in: getViewer compares it against the user's
+        // own sessionsRevokedAt so a session can be ended without deleting the
+        // account. NextAuth sets `iat` itself but re-stamps it on refresh,
+        // which would let a revoked session renew its way back in.
+        (token as { issuedAt?: number }).issuedAt = Math.floor(Date.now() / 1000);
       }
-      // A token with no userId is a pre-v2 session still live in a browser
-      // (the old one only carried `sub: "owner"`). Map it to the owner rather
-      // than invalidating it, so upgrading doesn't log everyone out.
-      token.userId ??= OWNER_USER_ID;
-      token.role ??= "ADMIN";
-      // Stamped once, at issue: getViewer compares it against the user's own
-      // sessionsRevokedAt so a session can be ended without deleting the
-      // account. NextAuth sets `iat` itself but re-stamps it on refresh,
-      // which would let a revoked session renew its way back in.
-      (token as { issuedAt?: number }).issuedAt ??= Math.floor(Date.now() / 1000);
+      // Nothing is filled in for a token that lacks these: no userId is refused
+      // by getViewer, never read as the owner, and no issue stamp counts as
+      // older than any revocation. Pre-v2 sessions, the only ones without
+      // them, expired long ago (30 days).
       return token;
     },
     async session({ session, token }) {

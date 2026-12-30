@@ -25,12 +25,14 @@ jobs:
 
       # Grouped pull requests come from the "minor-and-patch" groups of dependabot.yml, which by
       # construction hold no major update; a single-dependency pull request is checked by its
-      # own update type.
+      # own update type. Base images stay manual: "minor" there can be a new Python or Alpine,
+      # and the job that builds the image is not a required check.
       - name: Enable auto-merge
         if: >-
-          steps.meta.outputs.dependency-group == 'minor-and-patch' ||
+          steps.meta.outputs.package-ecosystem != 'docker' &&
+          (steps.meta.outputs.dependency-group == 'minor-and-patch' ||
           (steps.meta.outputs.dependency-group == '' &&
-          steps.meta.outputs.update-type != 'version-update:semver-major')
+          steps.meta.outputs.update-type != 'version-update:semver-major'))
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

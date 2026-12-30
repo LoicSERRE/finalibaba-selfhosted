@@ -26,7 +26,9 @@ const { findManyMock, deleteManyMock, sendNotificationMock, setVapidDetailsMock,
 // Whose SMTP host may be used is its own test (smtp-relay-policy.test.ts);
 // here it says yes unless a test says otherwise.
 const relay = vi.hoisted(() => ({ allowed: true }));
-vi.mock("@/lib/services/smtp-relay-policy", () => ({ smtpHostAllowedFor: async () => relay.allowed }));
+vi.mock("@/lib/services/smtp-relay-policy", () => ({
+  smtpEndpointFor: async (_user: string, host: string) => (relay.allowed ? { host } : null),
+}));
 // The instance's server, as an admin set it up - or null when none is.
 const instanceServer = vi.hoisted(() => ({
   transport: null as null | { host: string; port: number; user: string | null; password: string | null; from: string },
@@ -436,6 +438,14 @@ describe("sendWebPush", () => {
     expect(subscriptionArg).toEqual({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } });
     expect(JSON.parse(payload)).toEqual({ title: "Alerte", body: "Corps du message" });
     expect(deleteManyMock).not.toHaveBeenCalled();
+  });
+
+  it("never posts to an address that is not a push service on the internet, and forgets it", async () => {
+    findManyMock.mockResolvedValueOnce([{ ...sub, endpoint: "https://172.18.0.3/run" }]);
+    deleteManyMock.mockResolvedValueOnce({ count: 1 });
+    await expect(sendWebPush("user-1", "Title", "Body")).resolves.toBe(false);
+    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(deleteManyMock).toHaveBeenCalledWith({ where: { id: { in: ["sub1"] } } });
   });
 
   it("prunes a subscription the push service reports as gone (410) instead of treating it as a hard failure", async () => {

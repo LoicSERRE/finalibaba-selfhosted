@@ -16,6 +16,7 @@ import { atNoonUtc } from "@/lib/domain/manual-entries";
 import { canPickSyncedType, isManualBalanceType, isSyncedAccountType } from "@/lib/domain/synced-account-type";
 import { assertManualAccountEligible } from "@/lib/actions/manual-account-guard";
 import { woobNativeId } from "@/lib/domain/sync-ids";
+import { parseLoanTerms, type LoanTermsError } from "@/lib/domain/loan-terms";
 
 const TAX_TREATMENTS = new Set(Object.values(TaxTreatment));
 
@@ -48,23 +49,25 @@ function parseOptionalCents(val: FormDataEntryValue | null): bigint | undefined 
   return cents > BigInt(0) ? cents : undefined;
 }
 
-function parseOptionalFloat(val: FormDataEntryValue | null): number | undefined {
-  if (!val || (val as string).trim() === "") return undefined;
-  const n = Number.parseFloat(val as string);
-  return Number.isNaN(n) ? undefined : n;
-}
-
-function parseOptionalInt(val: FormDataEntryValue | null): number | undefined {
-  if (!val || (val as string).trim() === "") return undefined;
-  const n = Number.parseInt(val as string, 10);
-  return Number.isNaN(n) ? undefined : n;
+/** The creation form's loan fields, under the same bounds as the edit dialog
+ *  (parseLoanTerms): an out-of-range term breaks every later calculation. */
+function parseNewLoan(formData: FormData) {
+  const field = (name: string) => formData.get(name) as string | null;
+  return parseLoanTerms({
+    amount: field("loanAmount"),
+    rate: field("loanTaeg"),
+    startDate: field("loanStartDate"),
+    durationMonths: field("loanDurationMonths"),
+    deferralMonths: field("loanDeferralMonths"),
+    insurance: field("insuranceMonthly"),
+  });
 }
 
 // One Server Action handling every account type's own required/optional
 // fields (fiat/investment/real estate/automobile/loan) - the branching is
 // inherent to the generic "Add account" form covering all of them at once.
 // eslint-disable-next-line sonarjs/cognitive-complexity
-export async function createAccount(formData: FormData): Promise<ActionResult<void, "rate_unavailable">> {
+export async function createAccount(formData: FormData): Promise<ActionResult<void, "rate_unavailable" | LoanTermsError>> {
   const name = (formData.get("name") as string).trim();
   const type = formData.get("type") as AccountType;
   const rawInstitutionId = (formData.get("institutionId") as string | null)?.trim();
@@ -81,16 +84,10 @@ export async function createAccount(formData: FormData): Promise<ActionResult<vo
   const liabilityCents = liabilityStr ? parseCents(liabilityStr) : null;
   const purchasePriceCents = purchasePriceStr ? parseCents(purchasePriceStr) : null;
 
-  // LOAN-specific fields
-  const insuranceMonthlyCents = parseOptionalCents(formData.get("insuranceMonthly"));
-  const loanAmountCents = parseOptionalCents(formData.get("loanAmount"));
-  const loanTaeg = parseOptionalFloat(formData.get("loanTaeg"));
-  const loanDurationMonths = parseOptionalInt(formData.get("loanDurationMonths"));
-  const loanDeferralMonths = parseOptionalInt(formData.get("loanDeferralMonths")) ?? 0;
-  const loanStartDateStr = (formData.get("loanStartDate") as string | null)?.trim();
-  const loanStartDate = loanStartDateStr ? new Date(loanStartDateStr) : undefined;
-
   const isLoan = type === "LOAN";
+  const loan = isLoan ? parseNewLoan(formData) : null;
+  if (loan && !loan.ok) return actionError(loan.error);
+  const loanTerms = loan?.terms;
   const isInvestment = type === "INVESTMENT" || type === "CRYPTO";
   const isFiat = !isInvestment && !isManualType(type) && !isLoan;
 
@@ -106,7 +103,7 @@ export async function createAccount(formData: FormData): Promise<ActionResult<vo
   if (isManualType(type)) {
     initialLiabilityCents = liabilityCents ?? undefined;
   } else if (isLoan) {
-    initialLiabilityCents = loanAmountCents; // initial capital = liability for loan accounts
+    initialLiabilityCents = loanTerms?.loanAmountCents ?? undefined; // initial capital = liability for loan accounts
   }
 
   const viewer = await getViewer();
@@ -150,16 +147,12 @@ export async function createAccount(formData: FormData): Promise<ActionResult<vo
       manualValueCents: isManualType(type) ? (balanceCents ?? undefined) : undefined,
       liabilityCents: initialLiabilityCents,
       purchasePriceCents: type === "AUTOMOBILE" ? (purchasePriceCents ?? undefined) : undefined,
-      insuranceMonthlyCents: (type === "AUTOMOBILE" || isLoan) ? insuranceMonthlyCents : undefined,
+      insuranceMonthlyCents: type === "AUTOMOBILE" ? parseOptionalCents(formData.get("insuranceMonthly")) : undefined,
       investmentSubtype: type === "INVESTMENT" ? investmentSubtype : undefined,
       taxTreatment: isInvestment ? taxTreatment : undefined,
       taxRatePct: isInvestment && taxTreatment === "TAXABLE" ? (taxRatePct ?? null) : null,
       interestRatePct,
-      loanAmountCents: isLoan ? loanAmountCents : undefined,
-      loanTaeg: isLoan ? loanTaeg : undefined,
-      loanDurationMonths: isLoan ? loanDurationMonths : undefined,
-      loanDeferralMonths: isLoan ? loanDeferralMonths : undefined,
-      loanStartDate: isLoan ? loanStartDate : undefined,
+      ...(loanTerms && { ...loanTerms, loanDeferralMonths: loanTerms.loanDeferralMonths ?? 0 }),
     },
   });
 

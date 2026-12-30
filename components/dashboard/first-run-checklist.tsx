@@ -1,3 +1,4 @@
+import { ProgressBar } from "@/components/ui/progress-bar";
 import Link from "next/link";
 import { CheckCircle2, Circle, ArrowRight } from "lucide-react";
 import type { getTranslations } from "next-intl/server";
@@ -34,16 +35,12 @@ export function FirstRunChecklist({ t, steps, variant }: Props) {
         </div>
         {variant === "compact" && <FirstRunHide />}
       </div>
-      <div
-        className="h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={required.length}
-        aria-valuenow={doneCount}
-        aria-label={t("dashboard.firstRun.progressLabel")}
-      >
-        <div className="h-full bg-[var(--accent)] transition-all" style={{ width: `${(doneCount / required.length) * 100}%` }} />
-      </div>
+      <ProgressBar
+        value={doneCount}
+        max={required.length}
+        label={t("dashboard.firstRun.progressLabel")}
+        fillClassName="bg-[var(--accent)] transition-all"
+      />
       <ol className="space-y-2">
         {steps.map((step) => (
           <li key={step.id} className="flex items-start gap-3 rounded-lg p-3 bg-[var(--surface-elevated)]/50">

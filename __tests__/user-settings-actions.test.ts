@@ -23,7 +23,8 @@ vi.mock("@/lib/auth-context", () => ({
   getViewer: vi.fn(async () => ({ id: "user-owner", role: "ADMIN", isMonoMode: true })),
 }));
 
-import { updateFinancialProfile, updateTaxSettings } from "@/lib/actions/user-settings";
+import { UserSettingsScalarFieldEnum } from "@/app/generated/prisma/internal/prismaNamespaceBrowser";
+import { getUserSettings, updateFinancialProfile, updateProjectionSettings, updateTaxSettings } from "@/lib/actions/user-settings";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -97,6 +98,26 @@ describe("updateTaxSettings", () => {
   });
 });
 
+describe("updateProjectionSettings", () => {
+  it("writes only the projection reference, as a ratio and years", async () => {
+    await updateProjectionSettings(form({ projectionReferenceRate: "6.5", projectionReferenceYears: "15" }));
+    expect(writtenFields()).toEqual(["projectionReferenceRate", "projectionReferenceYears"]);
+    expect(upsertMock.mock.calls[0][0].where).toEqual({ userId: "user-owner" });
+    const written = upsertMock.mock.calls[0][0].update;
+    expect(written.projectionReferenceRate).toBeCloseTo(0.065, 10);
+    expect(written.projectionReferenceYears).toBe(15);
+  });
+
+  it("keeps the defaults for unreadable fields and clamps the rest", async () => {
+    await updateProjectionSettings(form({ projectionReferenceRate: "", projectionReferenceYears: "abc" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.07, projectionReferenceYears: 10 });
+
+    upsertMock.mockClear();
+    await updateProjectionSettings(form({ projectionReferenceRate: "300", projectionReferenceYears: "-4" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.2, projectionReferenceYears: 0 });
+  });
+});
+
 // A Server Action's return is serialised to the browser, so getUserSettings
 // must never carry a secret column - audited: it returned the whole row,
 // putting the smtpPassword/ntfyAuthToken ciphertexts in the client payload.
@@ -132,5 +153,19 @@ describe("getUserSettings", () => {
     const result = await getUserSettings();
     expect(result.hasSmtpPassword).toBe(false);
     expect(result.hasNtfyAuthToken).toBe(false);
+  });
+});
+
+// Whatever this returns reaches the browser. Checked against the schema's own
+// column list, so a secret added later fails here until it is left out.
+describe("getUserSettings", () => {
+  it("returns no column that holds a secret", async () => {
+    const columns = Object.keys(UserSettingsScalarFieldEnum);
+    upsertMock.mockResolvedValue(Object.fromEntries(columns.map((c) => [c, "value"])));
+
+    const returned = Object.keys(await getUserSettings());
+    const secret = /secret|password|token|vapid|backupcodes|challenge|privatekey/i;
+    expect(columns.filter((c) => secret.test(c)).length).toBeGreaterThan(5);
+    expect(returned.filter((c) => secret.test(c))).toEqual(["hasSmtpPassword", "hasNtfyAuthToken"]);
   });
 });

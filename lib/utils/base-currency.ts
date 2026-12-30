@@ -41,16 +41,6 @@ export function currencySymbol(code: string): string {
   return parts.find((part) => part.type === "currency")?.value ?? code;
 }
 
-/**
- * The base an instance settles on at its first boot under v2.19: what
- * BASE_CURRENCY asks for on a fresh install, but EUR whenever data already
- * exists - every figure stored before v2.19 is EUR, and adopting another
- * base over it would relabel those figures rather than convert them.
- */
-export function initialBaseCurrency(requested: unknown, hasData: boolean): BaseCurrency {
-  return hasData ? DEFAULT_BASE_CURRENCY : parseBaseCurrency(requested);
-}
-
 /** The base currency's own symbol, for text that writes "1 234 €" by hand (alert messages). */
 export function baseSymbol(): string {
   return currencySymbol(baseCurrency());

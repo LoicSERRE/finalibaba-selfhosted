@@ -6,6 +6,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { createAccount } from "@/lib/actions/accounts";
+import { loanTermsErrorKey } from "@/lib/domain/loan-terms";
+import { FormAlert } from "@/components/ui/form-alert";
 import { useTranslations } from "next-intl";
 
 
@@ -15,14 +17,21 @@ export function AddLoanDialog({
 }: Readonly<{ institutions: { id: string; name: string }[]; companyId?: string }>) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const t = useTranslations("addLoan");
+  const tTerms = useTranslations("loanTerms");
   const tc = useTranslations("common");
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    setError(null);
     startTransition(async () => {
-      await createAccount(fd);
+      const result = await createAccount(fd);
+      if (!result.ok) {
+        setError(tTerms(loanTermsErrorKey(result.error)));
+        return;
+      }
       setOpen(false);
     });
   }
@@ -120,6 +129,7 @@ export function AddLoanDialog({
         </div>
 
         <p className="text-xs text-[var(--muted)]">{t("tip")}</p>
+        <FormAlert tone="error">{error}</FormAlert>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>

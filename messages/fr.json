@@ -975,6 +975,15 @@
       "rateHistoryHint": "Les taux réglementés changent en cours d'année. Enregistre l'ancien taux et la date à laquelle il a cessé de s'appliquer : l'estimation de fin d'année valorise alors chaque quinzaine au taux qu'elle portait vraiment.",
       "interestRateUnset": "Aucun taux renseigné : ce compte ne compte pas dans l'estimation des revenus passifs."
     },
+    "projection": {
+      "title": "Projection à long terme",
+      "subtitle": "Le taux central de la projection mélange ton rendement mesuré avec un rendement de référence.",
+      "referenceRate": "Rendement de référence",
+      "referenceRateHint": "Par an. Défaut : 7 %. Sans historique, c'est le taux retenu.",
+      "referenceYears": "Poids de la référence",
+      "referenceYearsHint": "Défaut : 10 ans. Au bout d'autant d'années d'historique, ton rendement et la référence comptent à parts égales.",
+      "yearsUnit": "ans"
+    },
     "taxProfile": {
       "title": "Profil fiscal",
       "subtitle": "Calcule les taux suggérés ci-dessus à partir de votre situation. Il ne remplace jamais le taux d'un compte sans votre accord.",
@@ -1437,6 +1446,7 @@
       "roleAdmin": "administrateur",
       "roleMember": "membre",
       "errorWrongPassword": "Mot de passe actuel incorrect.",
+      "errorTooManyAttempts": "Trop de tentatives. Réessaie dans un quart d'heure.",
       "errorUsernameRequired": "Choisis un identifiant.",
       "errorAuthDisabled": "L'authentification est désactivée sur cette instance.",
       "errorUnexpected": "Une erreur inattendue s'est produite. Vérifie ta connexion puis réessaie."
@@ -1595,6 +1605,8 @@
     "title": "Projection à long terme",
     "heroLabel": "Capital estimé (scénario central)",
     "investedReturnLabel": "Rendement des placements, par scénario",
+    "measuredReturn": "Ton rendement mesuré : {measured, number} %/an sur {months, number} mois. Taux retenu : {central, number} %, mélangé avec une référence de {reference, number} %.",
+    "noMeasuredReturn": "Pas encore assez d'historique pour mesurer ton rendement (30 jours au minimum). Taux retenu : {reference, number} %, le rendement de référence.",
     "liquidReturnLabel": "Livrets",
     "inflationLabel": "Inflation",
     "unitLabel": "Montants",
@@ -1618,7 +1630,7 @@
     "beforeTaxCalloutNote": "≈ {amount} avant impôt latent",
     "hypotheses": {
       "title": "Hypothèses",
-      "invested": "Placements (actions, ETF, épargne salariale) : {pessimistic} % par an (pessimiste), {central} % (central), {optimistic} % (optimiste), constants sur toute la durée.",
+      "invested": "Placements (actions, ETF, épargne salariale) : {pessimistic, number} % par an (pessimiste), {central, number} % (central), {optimistic, number} % (optimiste), constants sur toute la durée.",
       "savings": "Livrets : {rate} % par an.",
       "crypto": "Crypto : 0 %, conservée à sa valeur actuelle (aucun rendement projeté, aucun versement).",
       "vehicles": "Véhicules : décote annuelle de chaque véhicule ({rates}), un véhicule sans décote gardant sa valeur.",

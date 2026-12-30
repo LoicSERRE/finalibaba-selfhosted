@@ -92,6 +92,20 @@ function isDividend(tx: FlowTransaction): boolean {
 
 const inferred = (kind: FlowKind | null, ambiguous: FlowAmbiguity | null = null): ClassifiedFlow => ({ kind, ambiguous, confirmed: false });
 
+function classifySecuritiesMovement(tx: FlowTransaction): ClassifiedFlow {
+  if (tx.sourceEventType !== null && BUY_EVENT_TYPES.has(tx.sourceEventType)) return inferred("BUY");
+  const kind = tx.amountCents < BigInt(0) ? "BUY" : "SELL";
+  return inferred(kind, isKnownSecuritiesRow(tx) ? null : "UNKNOWN_EVENT");
+}
+
+/** A row on an investment account's own cash. */
+function classifyPortfolioCash(tx: FlowTransaction): ClassifiedFlow {
+  if (isDividend(tx)) return inferred("DIVIDEND");
+  if (TAX_LABEL.test(tx.label)) return inferred("TAX");
+  if (FEE_LABEL.test(tx.label)) return inferred("FEE");
+  return inferred(tx.amountCents >= BigInt(0) ? "EXTERNAL_DEPOSIT" : "EXTERNAL_WITHDRAWAL", "NO_COUNTERPART");
+}
+
 /**
  * The kind of one ledger row. `portfolioAccountIds` are the investment
  * accounts (INVESTMENT and CRYPTO): a row on any other account is an
@@ -101,16 +115,8 @@ export function classifyFlow(tx: FlowTransaction, portfolioAccountIds: ReadonlyS
   if (tx.flowKindOverride) return { kind: tx.flowKindOverride, ambiguous: null, confirmed: true };
   if (isPendingPlan(tx)) return inferred(null); // the executed row is the real one
   if (isPeaPayIn(tx)) return inferred("INTERNAL_TRANSFER");
-  if (tx.isSecuritiesMovement) {
-    if (tx.sourceEventType !== null && BUY_EVENT_TYPES.has(tx.sourceEventType)) return inferred("BUY");
-    const kind = tx.amountCents < BigInt(0) ? "BUY" : "SELL";
-    return inferred(kind, isKnownSecuritiesRow(tx) ? null : "UNKNOWN_EVENT");
-  }
+  if (tx.isSecuritiesMovement) return classifySecuritiesMovement(tx);
   if (tx.isInternalTransfer) return inferred("INTERNAL_TRANSFER");
   if (!portfolioAccountIds.has(tx.accountId)) return inferred(null);
-  // On an investment account's own cash.
-  if (isDividend(tx)) return inferred("DIVIDEND");
-  if (TAX_LABEL.test(tx.label)) return inferred("TAX");
-  if (FEE_LABEL.test(tx.label)) return inferred("FEE");
-  return inferred(tx.amountCents >= BigInt(0) ? "EXTERNAL_DEPOSIT" : "EXTERNAL_WITHDRAWAL", "NO_COUNTERPART");
+  return classifyPortfolioCash(tx);
 }

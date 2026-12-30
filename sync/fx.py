@@ -160,7 +160,7 @@ def rates_for_days(cur, currency: str, days) -> dict[datetime.date, float | None
     """Base currency per 1 unit of `currency` for each day in `days`."""
     wanted = sorted(set(days))
     if is_base(cur, currency):
-        return {day: 1.0 for day in wanted}
+        return dict.fromkeys(wanted, 1.0)
     if not wanted:
         return {}
 

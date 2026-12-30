@@ -975,6 +975,15 @@
       "rateHistoryHint": "Regulated rates change mid-year. Record the previous rate and the date it stopped applying: the year-end estimate then values each fortnight at the rate it actually carried.",
       "interestRateUnset": "No rate set: this account is excluded from the passive-income estimate."
     },
+    "projection": {
+      "title": "Long-term projection",
+      "subtitle": "The projection's central rate blends your measured return with a reference return.",
+      "referenceRate": "Reference return",
+      "referenceRateHint": "A year. Default: 7%. Without any history, this is the rate used.",
+      "referenceYears": "Weight of the reference",
+      "referenceYearsHint": "Default: 10 years. After that many years of history, your return and the reference count equally.",
+      "yearsUnit": "years"
+    },
     "taxProfile": {
       "title": "Tax profile",
       "subtitle": "Works out the suggested rates above from your situation. It never changes an account's rate without your say.",
@@ -1437,6 +1446,7 @@
       "roleAdmin": "admin",
       "roleMember": "member",
       "errorWrongPassword": "Current password is incorrect.",
+      "errorTooManyAttempts": "Too many attempts. Try again in about 15 minutes.",
       "errorUsernameRequired": "Choose a username.",
       "errorAuthDisabled": "Authentication is disabled on this instance.",
       "errorUnexpected": "Something unexpected went wrong. Check your connection and try again."
@@ -1595,6 +1605,8 @@
     "title": "Long-term projection",
     "heroLabel": "Estimated wealth (central scenario)",
     "investedReturnLabel": "Investment return, per scenario",
+    "measuredReturn": "Your measured return: {measured, number}%/year over {months, plural, one {# month} other {# months}}. Rate used: {central, number}%, blended with a reference of {reference, number}%.",
+    "noMeasuredReturn": "Not enough history yet to measure your return (30 days at least). Rate used: {reference, number}%, the reference return.",
     "liquidReturnLabel": "Savings accounts",
     "inflationLabel": "Inflation",
     "unitLabel": "Amounts",
@@ -1618,7 +1630,7 @@
     "beforeTaxCalloutNote": "≈ {amount} before latent tax",
     "hypotheses": {
       "title": "Assumptions",
-      "invested": "Investments (shares, ETFs, company savings plans): {pessimistic}% a year (pessimistic), {central}% (central), {optimistic}% (optimistic), constant throughout.",
+      "invested": "Investments (shares, ETFs, company savings plans): {pessimistic, number}% a year (pessimistic), {central, number}% (central), {optimistic, number}% (optimistic), constant throughout.",
       "savings": "Savings accounts: {rate}% a year.",
       "crypto": "Crypto: 0%, kept at today's value (no return projected, no contributions).",
       "vehicles": "Vehicles: each vehicle's yearly depreciation ({rates}); a vehicle without one keeps its value.",

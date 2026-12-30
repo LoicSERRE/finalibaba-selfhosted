@@ -16,6 +16,7 @@ const { findManyMock, updateMock, dispatchMock, txFindManyMock, closesMock, mvrv
 vi.mock("@/lib/db/prisma", () => ({
   prisma: { alertRule: { findMany: findManyMock, update: updateMock }, transaction: { findMany: txFindManyMock } },
 }));
+vi.mock("@/lib/auth-context", () => ({ writableAccountIds: async () => ["acc-1", "acc-2", "acc-company"] }));
 vi.mock("@/lib/services/notifications", () => ({ dispatchAlert: dispatchMock }));
 vi.mock("@/lib/services/market-indicators", () => ({ dailyCloses: closesMock, fetchBtcMvrvZScore: mvrvMock }));
 vi.mock("@/lib/services/net-worth", () => ({ computePortfolio: portfolioMock }));

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { initialBaseCurrency, parseBaseCurrency, type BaseCurrency } from "@/lib/utils/base-currency";
+import { DEFAULT_BASE_CURRENCY, parseBaseCurrency, type BaseCurrency } from "@/lib/utils/base-currency";
 
 const SINGLETON = "singleton";
 
@@ -9,8 +9,9 @@ const SINGLETON = "singleton";
  * once per server start from instrumentation.ts, after migrations.
  *
  * The first boot under v2.19 stores it - BASE_CURRENCY on a fresh install,
- * EUR on one that already has accounts (initialBaseCurrency). From then on
- * the stored value wins: a variable changed later is reported, never
+ * EUR on one that already has accounts: every figure stored before v2.19 is
+ * EUR, and adopting another base over it would relabel those figures rather
+ * than convert them. From then on the stored value wins: a variable changed later is reported, never
  * obeyed, because obeying it would print every existing EUR figure as
  * dollars. Converting an instance is a deliberate operation, not an edit
  * to .env.
@@ -24,7 +25,7 @@ export async function settleBaseCurrency(): Promise<{ base: BaseCurrency; reques
     // not both insert - the second simply reads the first one's choice.
     row = await prisma.instanceConfig.upsert({
       where: { id: SINGLETON },
-      create: { id: SINGLETON, baseCurrency: initialBaseCurrency(process.env.BASE_CURRENCY, hasData) },
+      create: { id: SINGLETON, baseCurrency: hasData ? DEFAULT_BASE_CURRENCY : requested },
       update: {},
     });
   }

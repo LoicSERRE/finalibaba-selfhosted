@@ -1,4 +1,5 @@
 import { formatCurrency, formatDateShort } from "@/lib/utils/format";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import type { getTranslations } from "next-intl/server";
 import type { PeaDeposits } from "@/lib/domain/pea-deposits";
 import { PEA_DEPOSIT_CEILING_CENTS } from "@/lib/domain/pea-deposits";
@@ -16,16 +17,13 @@ export function PeaCeilingSection({ td, deposits, intlLocale }: Readonly<{ td: T
           {formatCurrency(deposits.depositedCents, 0)} / {formatCurrency(PEA_DEPOSIT_CEILING_CENTS, 0)}
         </p>
       </div>
-      <div
-        className="mt-2 h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        aria-label={td("peaCeiling.aria", { pct })}
-      >
-        <div className={`h-full ${deposits.overCeiling ? "bg-[var(--negative)]" : "bg-[var(--accent)]"}`} style={{ width: `${pct}%` }} />
-      </div>
+      <ProgressBar
+        value={pct}
+        max={100}
+        label={td("peaCeiling.aria", { pct })}
+        className="mt-2"
+        fillClassName={deposits.overCeiling ? "bg-[var(--negative)]" : "bg-[var(--accent)]"}
+      />
       <p className="text-xs text-[var(--muted)] mt-1.5 amount">
         {deposits.overCeiling
           ? td("peaCeiling.over")

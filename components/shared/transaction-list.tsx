@@ -111,6 +111,9 @@ function Amount({ cents, currency }: Readonly<{ cents: bigint; currency?: string
   );
 }
 
+/** One cell of an action column; a null node leaves the cell empty. */
+export type TransactionAction = { id: string; node: React.ReactNode };
+
 export function TransactionListItem({
   date,
   account,
@@ -131,8 +134,8 @@ export function TransactionListItem({
   /** Set when `amountCents` is in a currency other than EUR (v2.18). */
   currency?: string;
   category: React.ReactNode;
-  /** One node per action column, in header order; null leaves the cell empty. */
-  actions?: React.ReactNode[];
+  /** One per action column, in header order. */
+  actions?: TransactionAction[];
   /** The row's selection checkbox, when the list is `selectable`. */
   select?: React.ReactNode;
   /** Under the label: the transaction's note and tags (v2.14). */
@@ -170,9 +173,9 @@ export function TransactionListItem({
           dissolves the wrapper so each becomes its own grid column. */}
       <div className="flex flex-wrap items-center gap-2 mt-2 xl:mt-0 xl:contents">
         <div className="min-w-0">{category}</div>
-        {actions.map((action, i) => (
-          <div key={i} className="flex xl:justify-center">
-            {action}
+        {actions.map((action) => (
+          <div key={action.id} className="flex xl:justify-center">
+            {action.node}
           </div>
         ))}
       </div>

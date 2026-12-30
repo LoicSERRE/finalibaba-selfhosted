@@ -125,8 +125,9 @@ def test_a_module_without_login_gets_none():
 
 @pytest.mark.parametrize("bad", ["line\nbreak", "nul\x00", "x" * (woob_config.MAX_VALUE_LENGTH + 1)])
 def test_a_value_woob_must_not_receive_is_refused_by_field_name_only(bad):
+    config = cragr_like()
     with pytest.raises(woob_config.InvalidConfigValue) as excinfo:
-        woob_config.build_params(cragr_like(), "l", "p", {"website": bad})
+        woob_config.build_params(config, "l", "p", {"website": bad})
     assert excinfo.value.field_id == "website"
     assert bad not in str(excinfo.value)
 
@@ -134,8 +135,9 @@ def test_a_value_woob_must_not_receive_is_refused_by_field_name_only(bad):
 @pytest.mark.parametrize("bad", ["1990-02-30", "31/01/1990", "yesterday"])
 def test_a_date_is_an_iso_calendar_date(bad):
     # woob 3.7 raises a TypeError, not a ConfigError, on 30 February.
+    config = ing_like()
     with pytest.raises(woob_config.InvalidConfigValue) as excinfo:
-        woob_config.build_params(ing_like(), "l", "p", {"birthday": bad})
+        woob_config.build_params(config, "l", "p", {"birthday": bad})
     assert excinfo.value.field_id == "birthday"
 
 
@@ -144,8 +146,9 @@ def test_a_real_date_passes():
 
 
 def test_a_control_character_in_the_password_is_refused_too():
+    config = cragr_like()
     with pytest.raises(woob_config.InvalidConfigValue) as excinfo:
-        woob_config.build_params(cragr_like(), "l", "p\r\n_module = x", {})
+        woob_config.build_params(config, "l", "p\r\n_module = x", {})
     assert excinfo.value.field_id == "password"
 
 
@@ -265,7 +268,8 @@ def test_a_rejected_value_is_never_quoted_back():
         load_backend_or_explain(w, "ccf", "inst_x", "l", "p", {"security_code": SECRET})
     assert "Code de sécurité" in str(excinfo.value)
     assert SECRET not in str(excinfo.value)
-    assert excinfo.value.__cause__ is None and excinfo.value.__suppress_context__
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__suppress_context__
 
 
 def test_an_invalid_stored_value_never_reaches_woob():
@@ -328,7 +332,9 @@ def test_every_section_this_service_wrote_is_removed(tmp_path):
     path.write_text(LEGACY + "[someone_elses]\n_module = x\n")
     assert woob_config.purge_legacy_backends(path) == 3
     text = path.read_text()
-    assert "123456" not in text and "inst_" not in text and "env-pw" not in text
+    assert "123456" not in text
+    assert "inst_" not in text
+    assert "env-pw" not in text
     assert text == "[someone_elses]\n_module = x\n", "a section this service did not name stays"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
@@ -358,7 +364,8 @@ def test_the_env_lcl_backend_is_built_in_memory(monkeypatch, tmp_path):
     monkeypatch.setenv("LCL_PASSWORD", SECRET)
     w = RecordingWoob(lcl_like())
     sync_lcl.load_lcl_backend(w)
-    assert w.calls[0]["module"] == "lcl" and w.calls[0]["name"] == "lcl"
+    assert w.calls[0]["module"] == "lcl"
+    assert w.calls[0]["name"] == "lcl"
     assert w.calls[0]["params"]["password"] == SECRET
     assert not backends.exists()
     assert not hasattr(sync_lcl, "_configure_woob")

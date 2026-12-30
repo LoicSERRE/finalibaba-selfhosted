@@ -37,8 +37,13 @@ export async function POST(req: NextRequest) {
   for (const user of users) {
     // One pass per patrimony (accountPools): the person's own, then each
     // company they manage, so transfers between them are never paired.
-    for (const pool of await accountPools(user.id)) {
-      categorized += (await autoCategorizeForUser(user.id, pool)).categorized;
+    // One user's failure must not stop the users after them.
+    try {
+      for (const pool of await accountPools(user.id)) {
+        categorized += (await autoCategorizeForUser(user.id, pool)).categorized;
+      }
+    } catch (e) {
+      console.error(`[auto-categorize] failed for user ${user.id}:`, e);
     }
   }
 

@@ -192,6 +192,42 @@ Ran as its own phase after the multi-user build, per `ROADMAP.md`'s sequencing. 
 3. **Login lockout without a declared proxy.** With `TRUSTED_PROXY_COUNT=0` behind a proxy, every client shares one address, so five wrong passwords from anyone lock that username for 15 minutes. Setting `TRUSTED_PROXY_COUNT` (documented in `.env.example`) keys the limit by the real client.
 4. **The GoCardless callback has no state nonce** - carried over from the post-v2.0 audit, same reasoning: attribution comes from the institution's owner, never the session.
 
+#### Security audit (v2.26)
+
+Same method as v2.23, widened to what had not been looked at then: the sync service, the containers, the scripts, and the chain from a pull request to a published image. Reading was split in three (access between users, authentication and outbound requests, sync/Docker/CI), and a harness then called every one of the 157 Server Actions of a running production build with mixed ids - the caller's own and the victim's in the same request - as a stranger, a read-only member and an anonymous visitor, comparing the database before and after. The owner's run (63 actions write something) is what proves the harness can see a write.
+
+**What it teaches beyond the fixes:**
+
+- **Two ids in one request are two checks.** `updateIncomeEvent` checked the account named by the form and never the event named by the id, so naming one's own account was enough to rewrite another user's income. Attacking with only the victim's ids does not show it: the harness had to mix both.
+- **A limit that reads then writes is not a limit.** The attempt counter passed its tests, which called it one request at a time. The condition now lives in the write itself, and the test sends 40 at once.
+- **What hangs off a person is not covered by a rule about accounts.** The account set of a company view was right; salary, goals and category names came with it because they belong to the manager, not to an account.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| `updateIncomeEvent` wrote on an event without checking whose it is | High | The event's own account is checked first (`writableIncomeEvent`); one recorded from a transaction stays on its account |
+| Parallel requests passed the login, 2FA and backup-code limits | High | One conditional write per attempt (`lib/services/rate-limit.ts`) |
+| An associate reading a company saw its manager's salary, spending and goals on `/analytics` and in its export, and the names of all their categories | High | `lib/services/viewed-person.ts`, `lib/domain/viewed-categories.ts` |
+| Alert rules on a **holding** survived a withdrawn co-ownership or a company handover, and kept quoting it | Medium | Deleted with the access (`rulesOnAccountsWhere`), and reachability checked at every read (`reachableRulesWhere`) |
+| Loan terms were not bounded at creation; one absurd value made the alert check throw for every user after it | Medium | `parseLoanTerms` at creation too; one `try` per user in the alert and categorization passes |
+| A private address written as IPv6 (`::ffff:ac12:2`), or a name answering differently the second time, passed the "public SMTP host" rule | Medium | `BlockList` compares addresses, not spellings; the address checked is the one connected to (`lib/services/public-host.ts`) |
+| A Web Push endpoint could be any URL | Low | HTTPS on a public host only, checked at subscription and again when connecting |
+| Another user's category accepted on a manual entry; other users' connection ids in the realtime status; vestigial 2FA columns in the settings sent to the browser; no limit on the current password when changing it; bcrypt and a database row spent on anonymous invitation requests; a token without a user id completed as the owner's | Low | Each closed at its source; migration `clear_moved_secrets` empties the vestigial columns |
+| Bank credentials could reach the logs or `SyncLog` through a Woob module's own exception | Low | `sync/redaction.py`: masked in the log formatter and in `write_sync_log` |
+| A member's Trade Republic sync cleaned up crypto rows on the owner's account instead of its own | Low | The id is built for the connection (`tr_sync_id`) |
+| `scripts/restore.sh` let a crafted file run psql's shell commands, and committed a truncated one; `scripts/backup.sh` wrote world-readable dumps | Low (operator only) | `\restrict` as in Settings, `gunzip -t` first; `umask 077` |
+| `latest` moved before the image scans; only amd64 was scanned; a release could be cut from any commit; the cross-user sync tests were skipped in the release run; shared build cache in release builds | Medium (supply chain) | `promote` job after the scans, both platforms scanned, the tag must be on `main`, a database for the tests, no cache |
+| The sync tests ran on another Python than the image; base images merged on their own | Low (supply chain) | CI reads the version from `sync/Dockerfile`; Docker updates stay manual |
+| The development database listened on every interface with a published password | Low | `127.0.0.1` |
+
+Containers also start with `no-new-privileges`, and `app` and `sync` with no Linux capability at all.
+
+**Accepted or left open, with reasons:** the first four of v2.23 above still hold. In addition:
+
+1. **A co-owner of a crypto account can infer the size of the owner's whole crypto portfolio**: a sale stores it for the French global method, which has no meaning on one account alone.
+2. **A member allowed the instance's mail server chooses the recipient** of their own alerts. That is the feature; the admin decides whether to offer it.
+3. **A company handover hands its bank connections over**, credentials included (encrypted, never displayed). Documented in `dev-docs/companies.md`; the leaving manager should change them at the bank.
+4. **`sync/requirements.txt` has lower bounds and no hashes.** A lockfile with hashes has to be one Dependabot can maintain, `pytr` (a git dependency) included; until then `pip-audit` runs on every pull request and release.
+
 ### Encryption at rest, and what it does not cover (v2.10.6)
 
 Prompted by a direct question before inviting real people onto a real instance:

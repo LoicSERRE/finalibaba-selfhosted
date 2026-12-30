@@ -325,7 +325,7 @@ def start_setup(institution_id: str) -> dict:
         # The lock has to come off, or a module this image cannot load would
         # freeze every scheduled sync on that bank until the entry expires.
         _cleanup(institution_id)
-        log.error("Module unavailable for institution %s: %s", institution_id, e)
+        log.exception("Module unavailable for institution %s", institution_id)
         raise SetupError(str(e)) from e
 
     _mark_interactive(w.get_backend(backend_name))

@@ -29,7 +29,17 @@ export type LoanTermsError =
   | "invalid_insurance"
   | "invalid_date";
 
-type Field = string | null | undefined;
+const ERROR_KEYS: Record<string, string> = {
+  invalid_amount: "errorAmount",
+  invalid_rate: "errorRate",
+  invalid_duration: "errorDuration",
+  invalid_deferral: "errorDeferral",
+  invalid_insurance: "errorInsurance",
+  invalid_date: "errorDate",
+};
+
+type FieldInput = string | null;
+type Field = FieldInput | undefined;
 type Parsed<T> = { ok: true; value: T | null } | { ok: false };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,15 +77,15 @@ function rate(raw: Field): Parsed<number> {
 // Named rather than inline: an object type in the signature hides the
 // function from lizard (scripts/lizard-blind-spots.py).
 export type LoanTermsFields = {
-  amount?: Field;
-  rate?: Field;
-  startDate?: Field;
-  durationMonths?: Field;
-  deferralMonths?: Field;
-  insurance?: Field;
-  endDate?: Field;
+  amount?: FieldInput;
+  rate?: FieldInput;
+  startDate?: FieldInput;
+  durationMonths?: FieldInput;
+  deferralMonths?: FieldInput;
+  insurance?: FieldInput;
+  endDate?: FieldInput;
   /** A checkbox: "on" when ticked, absent otherwise. */
-  fundsOnAccounts?: Field;
+  fundsOnAccounts?: FieldInput;
 };
 type ParsedTerms = { ok: true; terms: LoanTerms } | { ok: false; error: LoanTermsError };
 
@@ -152,4 +162,9 @@ export function loanTermsValues(loan: {
     endDate: dayText(loan.loanEndDate),
     fundsOnAccounts: loan.loanFundsOnAccounts ?? false,
   };
+}
+
+/** The `loanTerms` message for a refused loan, in both the add and the edit dialog. */
+export function loanTermsErrorKey(error: string): string {
+  return ERROR_KEYS[error] ?? "errorUnexpected";
 }

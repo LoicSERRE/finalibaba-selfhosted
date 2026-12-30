@@ -168,15 +168,17 @@ export function ExportAccountsButton({
     };
 
     const md = buildMarkdown(
-      fiatAccounts.filter((a) => selected.has(a.id)),
-      investAccounts.filter((a) => selected.has(a.id)),
-      realEstateAccounts.filter((a) => selected.has(a.id)),
-      automobileAccounts.filter((a) => selected.has(a.id)),
-      loanAccounts.filter((a) => selected.has(a.id)),
+      {
+        fiat: fiatAccounts.filter((a) => selected.has(a.id)),
+        invest: investAccounts.filter((a) => selected.has(a.id)),
+        realEstate: realEstateAccounts.filter((a) => selected.has(a.id)),
+        automobiles: automobileAccounts.filter((a) => selected.has(a.id)),
+        loans: loanAccounts.filter((a) => selected.has(a.id)),
+        dataAsOf,
+        taxDue,
+      },
       exportStrings,
-      intlLocale,
-      dataAsOf,
-      taxDue
+      intlLocale
     );
     downloadFile(md, t("mdFileName"));
     setOpen(false);

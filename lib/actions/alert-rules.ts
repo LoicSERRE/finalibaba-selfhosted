@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
-import { getViewer, assertAccountWritable, assertOwned } from "@/lib/auth-context";
+import { getViewer, getWritableContext, assertAccountWritable, assertOwned } from "@/lib/auth-context";
+import { reachableRulesWhere } from "@/lib/services/alerts/rule-query";
 import { parseCents } from "@/lib/utils/format";
 import {
   isPortfolioRuleKind,
@@ -24,15 +25,19 @@ import {
 // `select` matching exactly what AlertRuleRow/HoldingOption in
 // alert-rules-section.tsx actually read.
 export async function getAlertRules() {
-  const viewer = await getViewer();
+  const { userId, accountIds } = await getWritableContext();
   return prisma.alertRule.findMany({
-    where: { userId: viewer.id },
+    where: reachableRulesWhere(userId, accountIds),
     include: {
       account: { select: { id: true, name: true } },
       holding: { select: { id: true, ticker: true, name: true, account: { select: { id: true, name: true } } } },
       category: { select: { id: true, name: true, budgetCents: true } },
-      accounts: { select: { id: true, name: true }, orderBy: { name: "asc" } },
-      basketHoldings: { select: { id: true, ticker: true, name: true }, orderBy: { ticker: "asc" } },
+      accounts: { where: { id: { in: accountIds } }, select: { id: true, name: true }, orderBy: { name: "asc" } },
+      basketHoldings: {
+        where: { accountId: { in: accountIds } },
+        select: { id: true, ticker: true, name: true },
+        orderBy: { ticker: "asc" },
+      },
     },
     orderBy: { createdAt: "desc" },
   });

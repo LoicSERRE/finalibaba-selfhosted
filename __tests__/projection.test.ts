@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { projectNetWorth, projectNetWorthSplit, projectScenarios, type ScenarioParams } from "@/lib/domain/projection";
+import { timeWeightedReturn, type TwrResult } from "@/lib/domain/investment-returns";
+import {
+  annualizedTwr,
+  blendedReturnRate,
+  projectNetWorth,
+  projectNetWorthSplit,
+  projectScenarios,
+  projectionReturnBasis,
+  scenarioRatesAround,
+  type ScenarioParams,
+} from "@/lib/domain/projection";
 
 describe("projectNetWorth", () => {
   it("year 0 always equals the current net worth exactly", () => {
@@ -351,5 +361,98 @@ describe("projectScenarios", () => {
     expect(s.central[10].netWorthAfterTaxCents).toBe(
       Math.round((100_000_00 + gain * 0.7 - 10_000_00) / 1.02 ** 10),
     );
+  });
+});
+
+// The central rate of the projection, from the portfolio's own history.
+// Fictional figures throughout.
+describe("blendedReturnRate", () => {
+  const REFERENCE = { referenceRate: 0.07, referenceYears: 10 };
+
+  it("is the reference without any history", () => {
+    expect(blendedReturnRate({ historyYears: 0, measuredRate: 0.2, ...REFERENCE })).toBeCloseTo(0.07, 10);
+    expect(blendedReturnRate({ historyYears: 0, measuredRate: 0.2, referenceRate: 0.05, referenceYears: 0 })).toBeCloseTo(0.05, 10);
+  });
+
+  it("weighs two years at 20 % against ten years at 7 %", () => {
+    // (2 * 20 + 10 * 7) / 12
+    expect(blendedReturnRate({ historyYears: 2, measuredRate: 0.2, ...REFERENCE })).toBeCloseTo(0.0917, 4);
+  });
+
+  it("lets a negative return pull the rate down, below zero if it lasted", () => {
+    // (3 * -10 + 10 * 7) / 13, then (10 * -20 + 10 * 7) / 20
+    expect(blendedReturnRate({ historyYears: 3, measuredRate: -0.1, ...REFERENCE })).toBeCloseTo(0.4 / 13, 10);
+    expect(blendedReturnRate({ historyYears: 10, measuredRate: -0.2, ...REFERENCE })).toBeCloseTo(-0.065, 10);
+  });
+
+  it("is the measured return alone when the reference weighs nothing", () => {
+    expect(blendedReturnRate({ historyYears: 2, measuredRate: 0.2, referenceRate: 0.07, referenceYears: 0 })).toBeCloseTo(0.2, 10);
+  });
+});
+
+const twr = (days: number, cumulativePct: number): TwrResult => ({
+  since: new Date("2026-01-01T00:00:00.000Z"),
+  days,
+  cumulativePct,
+  annualizedPct: null,
+  startValueCents: BigInt(10_000_00),
+});
+
+describe("annualizedTwr", () => {
+  it("annualises under a year, where the performance section gives no annual rate", () => {
+    const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+    const halfYear = timeWeightedReturn(
+      [
+        { day: day("2026-01-01"), valueCents: BigInt(1_000_00) },
+        { day: day("2026-07-02"), valueCents: BigInt(1_050_00) },
+      ],
+      [],
+    )!;
+    expect(halfYear.annualizedPct).toBeNull();
+    // 182 days at +5 %: 1.05^(365.25 / 182) - 1
+    expect(annualizedTwr(halfYear)).toBeCloseTo(1.05 ** (365.25 / 182) - 1, 10);
+  });
+
+  it("has nothing to say under 30 days, or without a usable series", () => {
+    expect(annualizedTwr(null)).toBeNull();
+    expect(annualizedTwr(twr(0, 0))).toBeNull();
+    expect(annualizedTwr(twr(29, 5))).toBeNull();
+    expect(annualizedTwr(twr(30, 5))).not.toBeNull();
+    // A flow larger than the day's value turns the growth factor negative.
+    expect(annualizedTwr(twr(90, -120))).toBeNull();
+    expect(annualizedTwr(twr(90, Number.NaN))).toBeNull();
+  });
+});
+
+describe("projectionReturnBasis", () => {
+  const REFERENCE = { referenceRate: 0.07, referenceYears: 10 };
+
+  it("keeps the reference, and no measured figure, on a very short history", () => {
+    // Unfloored, +5 % in two days annualises to a central rate above 400 %.
+    expect(projectionReturnBasis(twr(2, 5), REFERENCE)).toEqual({ measured: null, referencePct: 7, centralPct: 7 });
+    expect(projectionReturnBasis(null, REFERENCE)).toEqual({ measured: null, referencePct: 7, centralPct: 7 });
+  });
+
+  it("stays close to the reference on a short one", () => {
+    const basis = projectionReturnBasis(twr(60, 5), REFERENCE);
+    expect(basis.measured?.months).toBe(2);
+    expect(basis.centralPct).toBeCloseTo(7.45, 10);
+  });
+
+  it("gives percentages rounded to two decimals and the history in months", () => {
+    // Two years at 20 % a year.
+    expect(projectionReturnBasis(twr(730.5, 44), REFERENCE)).toEqual({
+      measured: { pct: 20, months: 24 },
+      referencePct: 7,
+      centralPct: 9.17,
+    });
+  });
+});
+
+describe("scenarioRatesAround", () => {
+  it("puts the pessimistic scenario 3 points under the central one, the optimistic 2 above", () => {
+    expect(scenarioRatesAround(7)).toEqual({ pessimistic: 4, central: 7, optimistic: 9 });
+    expect(scenarioRatesAround(9.17)).toEqual({ pessimistic: 6.17, central: 9.17, optimistic: 11.17 });
+    expect(scenarioRatesAround(1.1)).toEqual({ pessimistic: -1.9, central: 1.1, optimistic: 3.1 });
   });
 });

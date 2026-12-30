@@ -39,6 +39,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A tag can point anywhere; only what was merged into main, so past its
+      # required checks, becomes an image.
+      - name: The release must be a commit of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          echo "relative to main: $status"
+          [ "$status" = identical ] || [ "$status" = behind ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -71,13 +80,34 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # The tests that prove one user's sync cannot write on another's accounts
+    # need a real database, and are skipped without one (see ci.yml).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The version the image ships, so what is tested is what runs.
+      - id: python
+        run: echo "version=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' sync/Dockerfile | head -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: ${{ steps.python.outputs.version }}
       - run: pip install ruff==0.16.0
       - run: ruff check sync/
       - run: pip install pip-audit
@@ -93,6 +123,13 @@ jobs:
       # CVE-2026-137940 (Pillow, no fix): see ci.yml for the reasoning.
       - run: pip-audit -r sync/requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln CVE-2026-85394 --ignore-vuln CVE-2026-137940
       - run: pip install -r sync/requirements.txt -r sync/requirements-dev.txt
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
       - run: cd sync && python -m pytest
 
   # linux/arm64 used to be built via QEMU emulation on an amd64 runner, but
@@ -160,8 +197,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ steps.repo.outputs.path }}/app,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=app-${{ matrix.platform }}
-          cache-to: type=gha,mode=max,scope=app-${{ matrix.platform }}
+          # No shared cache: a published image is built from its own sources only.
+          no-cache: true
 
       - name: Export digest
         env:
@@ -216,10 +253,10 @@ jobs:
         id: meta
         with:
           images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.path }}/app
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+          # The version only. The tags people follow move in `promote`, once
+          # both images have been scanned.
+          flavor: latest=false
+          tags: type=semver,pattern={{version}}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
@@ -290,8 +327,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ steps.repo.outputs.path }}/sync,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=sync-${{ matrix.platform }}
-          cache-to: type=gha,mode=max,scope=sync-${{ matrix.platform }}
+          # No shared cache: a published image is built from its own sources only.
+          no-cache: true
 
       - name: Export digest
         env:
@@ -342,10 +379,10 @@ jobs:
         id: meta
         with:
           images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.path }}/sync
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+          # The version only. The tags people follow move in `promote`, once
+          # both images have been scanned.
+          flavor: latest=false
+          tags: type=semver,pattern={{version}}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
@@ -394,7 +431,7 @@ jobs:
   # headers (78 -> 52); what remains is unfixed Debian base packages and
   # pip's own vendored libraries, see dev-docs/platform.md.
   trivy-scan:
-    name: Trivy image scan (${{ matrix.image }})
+    name: Trivy image scan (${{ matrix.image }}, ${{ matrix.platform }})
     if: github.event_name == 'release'
     needs: [merge-app, merge-sync]
     runs-on: ubuntu-latest
@@ -404,6 +441,9 @@ jobs:
       fail-fast: false
       matrix:
         image: [app, sync]
+        # Each platform is its own image, with its own system packages; without
+        # this only the runner's was scanned.
+        platform: [linux/amd64, linux/arm64]
     steps:
       # GHCR image references must be all-lowercase - docker/metadata-action
       # already lowercases automatically for the tag that got pushed by
@@ -439,6 +479,8 @@ jobs:
       # project's dependency tree - see the note on corepack's cache in
       # Dockerfile) that a CRITICAL/HIGH-only gate was never meant to catch.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
           image-ref: ${{ env.REGISTRY }}/${{ steps.repo.outputs.path }}/${{ matrix.image }}@${{ matrix.image == 'app' && needs.merge-app.outputs.digest || needs.merge-sync.outputs.digest }}
           format: sarif
@@ -450,12 +492,46 @@ jobs:
         if: always()
         with:
           sarif_file: trivy-results.sarif
-          category: trivy-${{ matrix.image }}
+          category: trivy-${{ matrix.image }}${{ matrix.platform == 'linux/arm64' && '-arm64' || '' }}
+
+  # `latest` and `<major>.<minor>` are what docker-compose.yml and most installs
+  # pull. They used to move before the scans, so an image that then failed one
+  # was already on its way to everybody. Both images move together, by digest.
+  promote:
+    name: Move the latest tags
+    if: github.event_name == 'release'
+    needs: [merge-app, merge-sync, trivy-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Point the tags at the scanned images
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          APP_DIGEST: ${{ needs.merge-app.outputs.digest }}
+          SYNC_DIGEST: ${{ needs.merge-sync.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # A pre-release (v2.26.0-rc.1) keeps its own version tag only.
+          if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+            echo "$TAG is not a final version: latest is left where it is"
+            exit 0
+          fi
+          minor="${BASH_REMATCH[1]}"
+          repo="$REGISTRY/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create -t "$repo/app:latest" -t "$repo/app:$minor" "$repo/app@$APP_DIGEST"
+          docker buildx imagetools create -t "$repo/sync:latest" -t "$repo/sync:$minor" "$repo/sync@$SYNC_DIGEST"
 
   publish-digests:
     name: Publish image digests
     if: github.event_name == 'release'
-    needs: [merge-app, merge-sync, trivy-scan]
+    needs: [merge-app, merge-sync, trivy-scan, promote]
     runs-on: ubuntu-latest
     # Attaches `digests.json` ({"app": "sha256:...", "sync": "sha256:..."}) to
     # the release being published. Deployments consume a release only if this

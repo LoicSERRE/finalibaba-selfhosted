@@ -2,6 +2,8 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
+import { getViewer, assertOwned } from "@/lib/auth-context";
+import { assertOptionalId } from "@/lib/domain/action-input";
 import { revalidateTransactions } from "@/lib/actions/revalidate";
 import { assertManualAccountEligible } from "@/lib/actions/manual-account-guard";
 import { autoCategorizeTransactions } from "@/lib/actions/auto-categorize";
@@ -74,6 +76,8 @@ export async function recordManualMovement(
   input: { amountCents: number; label: string; date: string; categoryId?: string | null },
 ): Promise<ManualEntryResult> {
   const { currency } = await assertManualAccountEligible(accountId);
+  const categoryId = assertOptionalId(input.categoryId);
+  if (categoryId) await assertOwned("category", categoryId, (await getViewer()).id);
 
   const problem = validateManualMovement(input);
   if (problem) return { ok: false, error: problem };
@@ -119,7 +123,7 @@ export async function recordManualMovement(
         date: at,
         label: input.label.trim().slice(0, 500),
         ...amountColumns(currency, delta, rate),
-        categoryId: input.categoryId || null,
+        categoryId,
       },
     });
     return null;
@@ -132,7 +136,7 @@ export async function recordManualMovement(
   // back uncategorised.
   await autoCategorizeTransactions(accountId);
 
-  revalidateTransactions(accountId, [input.categoryId]);
+  revalidateTransactions(accountId, [categoryId]);
   return { ok: true };
 }
 

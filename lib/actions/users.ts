@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { actionError, actionOk, type ActionResult } from "@/lib/domain/action-result";
 import { AUDIT, recordAuditEvent } from "@/lib/services/audit-log";
-import { consumeAttempt, INVITATION_MAX_ATTEMPTS } from "@/lib/services/rate-limit";
+import { clearAttempts, consumeAttempt, LOGIN_MAX_ATTEMPTS } from "@/lib/services/rate-limit";
 import { decryptSecret, encryptSecret, tokenLookupHash } from "@/lib/domain/crypto-at-rest";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
@@ -149,13 +149,15 @@ export async function revokeInvitation(id: string): Promise<void> {
   revalidatePath("/settings");
 }
 
-/** Unauthenticated: called by the /invite/[token] page before any account exists. */
+/**
+ * Unauthenticated: called by the /invite/[token] page before any account exists.
+ *
+ * One indexed read and nothing written, on purpose: the token is 256 random
+ * bits, so there is no guessing to slow down, and a counter keyed on what an
+ * anonymous caller sends would be a table they can grow at will.
+ */
 export async function isInvitationValid(token: string): Promise<boolean> {
-  // Unauthenticated and reachable from the public internet, so it gets its
-  // own bucket. The token is 256 random bits and not realistically guessable;
-  // this bounds the hammering rather than the guessing.
-  if (!(await consumeAttempt(`invite|${token.slice(0, 12)}`, INVITATION_MAX_ATTEMPTS))) return false;
-
+  if (typeof token !== "string") return false;
   const invitation = await prisma.invitation.findUnique({
     where: { tokenHash: tokenLookupHash(token) },
     select: { usedAt: true, expiresAt: true },
@@ -173,6 +175,11 @@ export async function acceptInvitation(token: string, formData: FormData): Promi
   const password = (formData.get("password") as string) || "";
   const check = validateCredentials(rawUsername, password);
   if (!check.ok) throw new Error(check.error);
+
+  // Before the hash, which is slow by design: without a live invitation an
+  // anonymous caller gets no work out of the server. The transaction below
+  // still decides alone who redeems it.
+  if (!(await isInvitationValid(token))) throw new Error("invalid_invitation");
 
   const username = normalizeUsername(rawUsername);
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -272,7 +279,7 @@ export async function getOwnAccount() {
  * component already mapped these keys to translated sentences - it just never
  * received them. Same treatment as lib/actions/totp.ts and sync.ts.
  */
-export type ChangePasswordResult = ActionResult<void, "invalid_current_password" | "username_required" | "auth_disabled">;
+export type ChangePasswordResult = ActionResult<void, "invalid_current_password" | "too_many_attempts" | "username_required" | "auth_disabled">;
 
 export async function changeOwnPassword(formData: FormData): Promise<ChangePasswordResult> {
   const viewer = await getViewer();
@@ -299,8 +306,13 @@ export async function changeOwnPassword(formData: FormData): Promise<ChangePassw
   // A user still on the env password (owner, pre-bootstrap) has no DB hash to
   // check against - they set one here for the first time, after which the env
   // credential stops applying to them entirely (see resolveUser in lib/auth.ts).
-  if (user.passwordHash && !(await bcrypt.compare(current, user.passwordHash))) {
-    return actionError("invalid_current_password");
+  if (user.passwordHash) {
+    // Limited like a login: an open session must not be a way to try
+    // passwords without the brake the login form has.
+    const bucket = `password|${viewer.id}`;
+    if (!(await consumeAttempt(bucket, LOGIN_MAX_ATTEMPTS))) return actionError("too_many_attempts");
+    if (!(await bcrypt.compare(current, user.passwordHash))) return actionError("invalid_current_password");
+    await clearAttempts(bucket);
   }
 
   await prisma.user.update({

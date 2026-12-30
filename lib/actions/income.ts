@@ -3,6 +3,7 @@
 import { revalidateIncome } from "@/lib/actions/revalidate";
 import { prisma } from "@/lib/db/prisma";
 import { getViewer, assertAccountWritable } from "@/lib/auth-context";
+import { assertId } from "@/lib/domain/action-input";
 import { rememberUndo } from "@/lib/services/undo-store";
 import { actionOk, type ActionResult } from "@/lib/domain/action-result";
 import { IncomeType } from "@/app/generated/prisma/enums";
@@ -85,9 +86,25 @@ export async function createIncomeEvent(formData: FormData) {
   revalidateIncome(accountId);
 }
 
+/** The event, once its OWN account is known to be the viewer's to write: the
+ *  form's accountId says where it goes, never whose it is. */
+async function writableIncomeEvent(id: string) {
+  const event = await prisma.incomeEvent.findUnique({
+    where: { id: assertId(id) },
+    select: { id: true, accountId: true, transactionId: true },
+  });
+  if (!event) throw new Error("Not found.");
+  const viewer = await getViewer();
+  await assertAccountWritable(viewer.id, event.accountId);
+  return { event, viewer };
+}
+
 export async function updateIncomeEvent(id: string, formData: FormData) {
+  const { event } = await writableIncomeEvent(id);
   const accountId = formData.get("accountId") as string | null;
   if (!accountId) throw new Error("Account required");
+  // Recorded from a bank row: it stays on that row's account.
+  if (event.transactionId && accountId !== event.accountId) throw new Error("This income belongs to a transaction of its account.");
 
   const type = parseIncomeType(formData);
   await assertIncomeEventEligible(accountId, type);
@@ -97,23 +114,17 @@ export async function updateIncomeEvent(id: string, formData: FormData) {
   const ticker = (formData.get("ticker") as string | null)?.trim().toUpperCase() || null;
 
   await prisma.incomeEvent.update({
-    where: { id },
+    where: { id: event.id },
     data: { accountId, type, amountCents, taxWithheldCents: taxWithheldCents ?? null, date, ticker },
   });
   revalidateIncome(accountId);
+  if (event.accountId !== accountId) revalidateIncome(event.accountId);
 }
 
 /** Undoable for a minute: the token goes to undoDeletion (lib/actions/undo.ts). */
 export async function deleteIncomeEvent(id: string): Promise<ActionResult<{ undoToken: string }>> {
-  // The only income action that doesn't route through
-  // assertIncomeEventEligible (there's no account/type pair to validate),
-  // so it carries its own ownership check.
-  const event = await prisma.incomeEvent.findUnique({ where: { id }, select: { accountId: true } });
-  if (!event) throw new Error("Not found.");
-  const viewer = await getViewer();
-  await assertAccountWritable(viewer.id, event.accountId);
-
-  const deleted = await prisma.incomeEvent.delete({ where: { id } });
+  const { event, viewer } = await writableIncomeEvent(id);
+  const deleted = await prisma.incomeEvent.delete({ where: { id: event.id } });
   revalidateIncome(event.accountId);
   return actionOk({ undoToken: rememberUndo(viewer.id, { kind: "incomeEvent" as const, event: deleted }) });
 }

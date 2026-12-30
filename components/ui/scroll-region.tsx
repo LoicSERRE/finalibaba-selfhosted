@@ -14,13 +14,12 @@ export function ScrollRegion({
   children,
 }: Readonly<{ label: string; className?: string; children: React.ReactNode }>) {
   return (
-    <div
-      role="region"
+    <section
       aria-label={label}
       tabIndex={0}
       className={`overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${className}`}
     >
       {children}
-    </div>
+    </section>
   );
 }

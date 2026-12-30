@@ -15,7 +15,7 @@ import sys
 
 _LCL_BROWSER_GLOB = "~/.local/share/woob/modules/*/woob_modules/lcl/browser.py"
 _LCL_MARKER = "# PATCH_410"
-_LCL_CALL = re.compile(r"( +)(if self\.go_bourse_website\(\) and self\.connexion_bourse\(\):)")
+_LCL_CALL = re.compile(r"^( +)if self\.go_bourse_website\(\) and self\.connexion_bourse\(\):", re.MULTILINE)
 
 
 def patch_lcl_bourse_410(pattern: str = _LCL_BROWSER_GLOB) -> str:

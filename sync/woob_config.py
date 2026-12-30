@@ -49,7 +49,7 @@ CREDENTIAL_IDS = ("login", "password")
 
 # The backend names this service gives institutions (see sync_woob.run), and
 # the .env-configured LCL one (sync_lcl.py), which was the last to write there.
-_INSTITUTION_SECTION = re.compile(r"^\[(?:inst_[A-Za-z0-9_]*|lcl)\]\s*$")
+_INSTITUTION_SECTION = re.compile(r"^\[(?:inst_\w*|lcl)\]\s*$", re.ASCII)
 _BACKENDS_FILE = Path.home() / ".config" / "woob" / "backends"
 
 

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db/prisma";
+import { viewedCategoryWhere } from "@/lib/domain/viewed-categories";
 import { companyAccountAccess, getViewContext, isAuthEnabled } from "@/lib/auth-context";
 import { listTags } from "@/lib/services/transaction-tags";
 import { localeToIntl } from "@/lib/utils/format";
@@ -36,6 +37,21 @@ import { LoanScheduleSection } from "@/components/account-detail/loan-schedule-s
 import { PrepaymentSimulator } from "@/components/account-detail/prepayment-simulator";
 import { amortizationSchedule } from "@/lib/domain/loan-schedule";
 
+/**
+ * The view context, widened to a company's account opened from the company
+ * page while the person's own portfolio is the scope: its manager may edit
+ * it, an associate who accepted their link may read it
+ * (companyAccountAccess). Anyone else keeps their own scope, which does not
+ * hold the account, and gets notFound().
+ */
+async function accountScope(id: string) {
+  const ctx = await getViewContext();
+  if (ctx.accountIds.includes(id)) return ctx;
+  const access = await companyAccountAccess(ctx.viewer.id, id).catch(() => null);
+  if (!access) return ctx;
+  return { ...ctx, accountIds: [id], ownerId: access.managerUserId, readOnly: access.role !== "manager" };
+}
+
 export default async function AccountDetailPage({
   params,
 }: Readonly<{
@@ -55,21 +71,7 @@ export default async function AccountDetailPage({
   // render ANY account id handed to it. Resolving through the viewer's own
   // visible set means someone else's account 404s exactly like a nonexistent
   // one, leaking nothing about whether it exists.
-  const ctx = await getViewContext();
-  const { viewer } = ctx;
-  let { ownerId, accountIds, readOnly } = ctx;
-  // A company's account, opened from the company page while the person's own
-  // portfolio is the scope: its manager may edit it, an associate who
-  // accepted their link may read it (companyAccountAccess). Anyone else
-  // still gets notFound() below, as for any account outside their scope.
-  if (!accountIds.includes(id)) {
-    const access = await companyAccountAccess(viewer.id, id).catch(() => null);
-    if (access) {
-      accountIds = [id];
-      ownerId = access.managerUserId;
-      readOnly = access.role !== "manager";
-    }
-  }
+  const { viewer, ownerId, accountIds, readOnly } = await accountScope(id);
 
   const [account, categories] = await Promise.all([
     prisma.account.findFirst({
@@ -88,7 +90,7 @@ export default async function AccountDetailPage({
         },
       },
     }),
-    prisma.category.findMany({ where: { userId: ownerId }, orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
+    prisma.category.findMany({ where: viewedCategoryWhere({ ownerId, accountIds, readOnly }), orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
   ]);
 
   if (!account) notFound();

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getViewer, VIEWING_PORTFOLIO_COOKIE } from "@/lib/auth-context";
 import { normalizeUsername } from "@/lib/domain/users";
 import { assertId } from "@/lib/domain/action-input";
+import { rulesOnAccountsWhere } from "@/lib/services/alerts/rule-query";
 
 /**
  * Two sharing mechanisms, deliberately not two settings of one:
@@ -127,7 +128,7 @@ export async function removeAccountCoOwner(accountId: string, userId: string): P
   await assertAccountOwner(accountId, viewer.id);
 
   await prisma.$transaction([
-    prisma.alertRule.deleteMany({ where: { userId: coOwnerId, accountId } }),
+    prisma.alertRule.deleteMany({ where: rulesOnAccountsWhere(coOwnerId, [accountId]) }),
     prisma.goal.deleteMany({ where: { userId: coOwnerId, accountId } }),
     prisma.accountCoOwner.deleteMany({ where: { accountId, userId: coOwnerId } }),
   ]);

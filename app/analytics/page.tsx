@@ -8,7 +8,6 @@ import { loadTaxContext } from "@/lib/services/tax-due";
 import { loadDataAsOf } from "@/lib/services/data-as-of";
 import { externalInvestmentFlows } from "@/lib/domain/investment-flows";
 import { localeToIntl } from "@/lib/utils/format";
-import { FR_PFU_TOTAL_RATE, FR_SOCIAL_LEVIES_RATE } from "@/lib/domain/tax-locale";
 import { AnalyticsEmptyState } from "@/components/analytics/analytics-empty-state";
 import {
   ExportAnalyticsButton,
@@ -27,6 +26,7 @@ import { KpiCards } from "@/components/analytics/kpi-cards";
 import { CashflowCards } from "@/components/analytics/cashflow-cards";
 import { GoalAndPassiveIncome } from "@/components/analytics/goal-and-passive-income";
 import { SavingsInterestEstimateSection } from "@/components/analytics/savings-interest-estimate-section";
+import { projectionReturnBasis } from "@/lib/domain/projection";
 import { ProjectionChart } from "@/components/analytics/projection-chart";
 import { DividendCalendarSection } from "@/components/analytics/dividend-calendar-section";
 import { InvestmentPerformanceSection } from "@/components/analytics/investment-performance-section";
@@ -37,23 +37,8 @@ import { MonthlyPerformanceSection } from "@/components/analytics/monthly-perfor
 import { TopAssetsSection } from "@/components/analytics/top-assets-section";
 import { FinancingSection } from "@/components/analytics/financing-section";
 import { YearChangeCard } from "@/components/analytics/year-change-card";
+import { loadViewedPerson } from "@/lib/services/viewed-person";
 import { loadPeriodLedger } from "@/lib/services/budget-period";
-
-// Stand-in for a grantor who has never opened Settings, used only when reading
-// someone else's portfolio (a guest's page view must not create rows in the
-// grantor's account). Every money field is 0, which computeAnalytics already
-// treats as "not declared" - the cards it feeds simply don't render, exactly as
-// they wouldn't for the grantor themselves. The tax rates mirror
-// UserSettings' own schema defaults; they're only ever displayed here, since
-// v1.x moved real tax treatment onto each Account.
-const UNCONFIGURED_SETTINGS = {
-  salaryNetCents: BigInt(0),
-  monthlyExpensesCents: BigInt(0),
-  monthlySavedCents: BigInt(0),
-  taxRatePea: FR_SOCIAL_LEVIES_RATE,
-  taxRateCto: FR_PFU_TOTAL_RATE,
-  taxRateCrypto: FR_PFU_TOTAL_RATE,
-} as const;
 
 export default async function AnalyticsPage() {
   const [t, ta, tAlloc, tIncome, locale] = await Promise.all([
@@ -71,7 +56,7 @@ export default async function AnalyticsPage() {
 
   const { ownerId, accountIds, readOnly, companyId } = await getViewContext();
 
-  const [accounts, allBalances, settings, goals, yfData, incomeEventsYtd, msciWorldHistory, sp500History, cac40History, yearTotals, sales, flowRows] = await Promise.all([
+  const [accounts, allBalances, { settings, goals }, yfData, incomeEventsYtd, msciWorldHistory, sp500History, cac40History, yearTotals, sales, flowRows] = await Promise.all([
     prisma.account.findMany({
       where: { id: { in: accountIds } },
       include: {
@@ -84,18 +69,7 @@ export default async function AnalyticsPage() {
       },
     }),
     prisma.historicalBalance.findMany({ where: { accountId: { in: accountIds } }, orderBy: { recordedAt: "asc" } }),
-    // Read-only view of someone else's portfolio: never upsert their row.
-    // A missing row degrades to zeros, which is already this page's own
-    // "not configured yet" path (hasSalary/hasExpenses/hasDeclaredSavings
-    // all read as false), not fabricated data.
-    readOnly
-      ? prisma.userSettings.findUnique({ where: { userId: ownerId } }).then((s) => s ?? UNCONFIGURED_SETTINGS)
-      : prisma.userSettings.upsert({ where: { userId: ownerId }, create: { userId: ownerId }, update: {} }),
-    // v1.14 - N independent goals (replaces the old single global
-    // UserSettings.savingsGoalCents figure). No include needed -
-    // computeAnalytics resolves each goal's linked account name/value
-    // itself from the already-fetched `accounts` above.
-    prisma.goal.findMany({ where: { userId: ownerId }, orderBy: { createdAt: "asc" } }),
+    loadViewedPerson({ ownerId, readOnly, companyId }),
     // Fetch Yahoo Finance in parallel - ex-div dates + real yields (1h cache)
     fetchYFDividends(Object.values(ISIN_TO_YF_SYMBOL)),
     // Real tracked income (IncomeEvent) - separate from the estimate below,
@@ -300,6 +274,10 @@ export default async function AnalyticsPage() {
             defaultLiquidReturnPct={
               result.weightedSavingsRatePct !== null ? Math.max(0, Math.round(result.weightedSavingsRatePct * 1000) / 10) : 1.5
             }
+            returnBasis={projectionReturnBasis(result.investReturns.twr, {
+              referenceRate: settings.projectionReferenceRate,
+              referenceYears: settings.projectionReferenceYears,
+            })}
             effectiveTaxRate={result.effectiveTaxRate}
             currentLatentTaxCents={Number(result.totalLatentTax)}
           />

@@ -38,7 +38,7 @@ export async function importTransactions(
   // Amounts are in the account's currency, each converted at its own day's
   // rate - all or nothing, like the balance import.
   const rates = await ratesToBaseForDays(currency, valid.map((r) => r.date));
-  if ([...rates.values()].some((rate) => rate === null)) return { imported: 0, error: "rate_unavailable" };
+  if ([...rates.values()].includes(null)) return { imported: 0, error: "rate_unavailable" };
 
   const data = valid.map((r) => ({
     accountId,

@@ -1,10 +1,11 @@
-import { fetchExternal } from "@/lib/services/external-fetch";
+import { EXTERNAL_FETCH_TIMEOUT_MS, fetchExternal } from "@/lib/services/external-fetch";
 import { decryptSecret } from "@/lib/domain/crypto-at-rest";
 import nodemailer from "nodemailer";
 import * as webPush from "web-push";
 import { renderAlertEmailHtml } from "@/lib/services/email-template";
 import { prisma } from "@/lib/db/prisma";
-import { smtpHostAllowedFor } from "@/lib/services/smtp-relay-policy";
+import { smtpEndpointFor } from "@/lib/services/smtp-relay-policy";
+import { isPublicHttpsUrl, publicHttpsAgent } from "@/lib/services/public-host";
 import { instanceMailTransport, type SmtpTransport } from "@/lib/services/instance-mail";
 
 type AlertChannelSettings = {
@@ -41,7 +42,8 @@ type AlertChannelSettings = {
  * One fixed `tags` entry for every alert rather than one per kind: dispatchAlert
  * only ever receives a title/body pair from ~8 call sites, so per-kind tagging
  * means a new parameter through every one of them for something cosmetic.
- */export async function sendNtfyMessage(topicUrl: string, title: string, body: string, authToken: string | null = null): Promise<boolean> {
+ */
+export async function sendNtfyMessage(topicUrl: string, title: string, body: string, authToken: string | null = null): Promise<boolean> {
   try {
     const parsed = new URL(topicUrl);
     const topic = parsed.pathname.replace(/^\//, "");
@@ -53,7 +55,9 @@ type AlertChannelSettings = {
     }
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    const res = await fetchExternal(parsed.origin, { method: "POST", body: JSON.stringify(payload), headers });
+    // A redirect is not followed: it would carry this request to a host
+    // nobody configured.
+    const res = await fetchExternal(parsed.origin, { method: "POST", body: JSON.stringify(payload), headers, redirect: "manual" });
     return res.ok;
   } catch (e) {
     console.error("Failed to send ntfy alert", e);
@@ -62,7 +66,7 @@ type AlertChannelSettings = {
 }
 
 export async function sendEmail(
-  config: { host: string; port: number; user: string | null; password: string | null; from: string; to: string },
+  config: SmtpTransport & { to: string },
   subject: string,
   text: string,
   html?: string
@@ -70,6 +74,7 @@ export async function sendEmail(
   try {
     const transporter = nodemailer.createTransport({
       host: config.host,
+      ...(config.servername ? { servername: config.servername } : {}),
       port: config.port,
       // 465 is the conventional implicit-TLS port; every other port (587,
       // 25, custom relays) uses STARTTLS instead - nodemailer's own
@@ -144,8 +149,16 @@ export async function sendWebPush(userId: string, title: string, body: string): 
   let successCount = 0;
   await Promise.allSettled(
     subscriptions.map(async (sub) => {
+      // Registered before the address was checked at subscription.
+      if (!isPublicHttpsUrl(sub.endpoint)) {
+        staleIds.push(sub.id);
+        return;
+      }
       try {
-        await webPush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
+        await webPush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
+          agent: publicHttpsAgent,
+          timeout: EXTERNAL_FETCH_TIMEOUT_MS,
+        });
         successCount++;
       } catch (e) {
         const statusCode = e instanceof webPush.WebPushError ? e.statusCode : null;
@@ -173,11 +186,12 @@ async function emailTransportFor(settings: AlertChannelSettings): Promise<SmtpTr
   if (settings.useInstanceMail) return instanceMailTransport();
   const { smtpHost: host, smtpPort: port, smtpFrom: from } = settings;
   if (!host || !port || !from) return null;
-  if (!(await smtpHostAllowedFor(settings.userId, host))) {
+  const endpoint = await smtpEndpointFor(settings.userId, host);
+  if (!endpoint) {
     console.warn("Alert email not sent: a personal SMTP host must be a public one");
     return null;
   }
-  return { host, port, from, user: settings.smtpUser, password: decryptSecret(settings.smtpPassword) };
+  return { ...endpoint, port, from, user: settings.smtpUser, password: decryptSecret(settings.smtpPassword) };
 }
 
 /**

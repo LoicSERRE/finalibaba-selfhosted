@@ -63,6 +63,9 @@ vi.mock("@/lib/db/prisma", () => ({
 vi.mock("@/lib/auth-context", () => ({
   getViewer: vi.fn(async () => ({ id: "user-owner", role: "ADMIN", isMonoMode: true })),
   assertAccountWritable: vi.fn(async () => {}),
+  assertOwned: vi.fn(async (_model: string, id: string) => {
+    if (id === "cat-foreign") throw new Error("Not found.");
+  }),
 }));
 
 vi.mock("@/lib/actions/auto-categorize", () => ({ autoCategorizeTransactions: autoCategorizeMock }));
@@ -121,6 +124,15 @@ describe("recordManualMovement", () => {
       data: { balanceCents: { increment: BigInt(-1_250) } },
     });
     expect(balanceCreateMock.mock.calls[0][0].data.balanceCents).toBe(BigInt(8_750));
+  });
+
+  it("refuses another user's category, and writes nothing", async () => {
+    balanceFindManyMock.mockResolvedValue([{ recordedAt: atNoonUtc("2026-01-01"), balanceCents: BigInt(10_000) }]);
+    const entry = { amountCents: -1_250, label: "Boulangerie", date: "2026-01-05" };
+    await expect(recordManualMovement("acc-1", { ...entry, categoryId: "cat-foreign" })).rejects.toThrow("Not found.");
+    expect(txCreateMock).not.toHaveBeenCalled();
+    await recordManualMovement("acc-1", { ...entry, categoryId: "cat-mine" });
+    expect(txCreateMock.mock.calls[0][0].data.categoryId).toBe("cat-mine");
   });
 
   it("keeps a top-up positive", async () => {

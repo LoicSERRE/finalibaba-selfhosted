@@ -14,6 +14,7 @@ import asyncio
 
 import pytest
 
+import sync_tr
 import sync_tr_realtime
 from sync_tr import AuthRequiredError
 
@@ -264,7 +265,7 @@ def _drive(monkeypatch, pushes, has_crypto=True, refuse=(), no_throttle=True, ti
     monkeypatch.setattr(sync_tr_realtime, "_write_live_prices", fake_write)
     monkeypatch.setattr(sync_tr_realtime, "_notify", lambda *_a: notified.append(1) if notified is not None else None)
 
-    def fake_fetch(*_a, **kw):
+    async def fake_fetch(*_a, **kw):
         fetches.append(1)
         return ({"positions": 0, "cash_cents": 0}, kw.get("known_tx_ids", set()))
 
@@ -301,6 +302,39 @@ def test_connecting_is_not_a_change(monkeypatch):
     # and this reconnects with backoff.
     _, fetches = _drive(monkeypatch, pushes=[])
     assert fetches == []
+
+
+def test_the_fetch_cycle_runs_inside_the_listener_loop(monkeypatch):
+    # It used to call asyncio.run() itself, which a running loop refuses: every
+    # push killed the session it arrived on, and the listener reconnected. The
+    # test above fakes the whole cycle, so it could not see it; this one only
+    # fakes what the cycle reads and writes.
+    async def nothing_new(*_a):
+        return {}, [], {}, {}, []
+
+    written = []
+    monkeypatch.setattr(sync_tr, "_fetch_all", nothing_new)
+    monkeypatch.setattr(sync_tr, "record_balance", lambda *_a: None)
+    monkeypatch.setattr(sync_tr, "_sync_transactions", lambda *_a: 0)
+    monkeypatch.setattr(sync_tr, "match_sale_credits", lambda *_a: 0)
+    monkeypatch.setattr(sync_tr, "write_sync_log", lambda _cur, source, *_a: written.append(source))
+
+    class Cur:
+        def execute(self, sql, params=()):
+            if sql.startswith('DELETE FROM "Holding"'):
+                written.append(params)
+
+    async def one_push():
+        return await sync_tr._fetch_and_write_once(
+            object(), Cur(), institution_id="i", sec_accounts={}, has_crypto=False,
+            cash_account_id="c", known_tx_ids=set(), source="tr-realtime:i", scope_institution_id="i",
+        )
+
+    summary, _ = asyncio.run(one_push())
+    assert summary["positions"] == 0
+    # And the crypto clean-up is on this connection's own account, never "tr:cto",
+    # which is the instance owner's.
+    assert written == [("tr:i:cto",), "tr-realtime:i"]
 
 
 def test_a_refused_topic_does_not_kill_the_session(monkeypatch):

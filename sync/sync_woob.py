@@ -18,6 +18,7 @@ from pathlib import Path
 import psycopg2.extras
 
 import fx
+import redaction
 import setup_locks
 import woob_config
 import woob_errors
@@ -137,6 +138,7 @@ def load_backend_or_explain(w, module: str, backend_name: str, login, password, 
     from woob.exceptions import ModuleLoadError
     from woob.tools.backend import Module
 
+    redaction.register(login, password, *(extra or {}).values())
     try:
         ensure_module_installed(w, module)
         loaded = w.modules_loader.get_or_load_module(module)
@@ -290,27 +292,47 @@ def _day_of(value) -> datetime.date:
     return value.date() if isinstance(value, datetime.datetime) else value
 
 
+def _collect_history(w, backend_name, institution_name, account) -> list:
+    """The account's usable movements. A mid-history CallErrors keeps what was
+    gathered before it."""
+    from woob.core.bcall import CallErrors
+
+    history = []
+    try:
+        for tx in w.do("iter_history", account, backends=backend_name):
+            if tx.amount is None or tx.date is None:
+                continue
+            history.append(tx)
+    except CallErrors as e:
+        log.warning("%s iter_history errors (ignored): %s", institution_name, str(e)[:120])
+    return history
+
+
+def _transaction_sync_ids(base, tx, amount_cents, label, seen_composites) -> tuple[str, str | None]:
+    """(sync id, legacy sync id) of one movement: the bank's own id when it
+    gives one, a composite otherwise. Counts the composite in `seen_composites`."""
+    if tx.id:
+        return f"{base}:{tx.id}", None
+    key = (tx.date, amount_cents, label)
+    seen_composites[key] = seen_composites.get(key, 0) + 1
+    return (
+        composite_sync_id(base, tx.date, amount_cents, label, seen_composites[key]),
+        legacy_composite_sync_id(base, tx.date, amount_cents),
+    )
+
+
 def _sync_account_transactions(w, backend_name, institution_id, institution_name, account, account_db_id, cur, currency=None):
     """Fetch and upsert transaction history for one account. Errors here are
     non-fatal to the overall sync - the account balance above was already
     recorded, so a transactions-fetch failure just means that account's
     history stays stale until the next run, not that the whole sync aborts."""
     try:
-        from woob.core.bcall import CallErrors
         # Collected first, written after: an account kept in another currency
-        # needs every day's rate, fetched in one batch (sync/fx.py). A
-        # mid-history CallErrors still keeps what was gathered before it.
-        history = []
-        try:
-            for tx in w.do("iter_history", account, backends=backend_name):
-                if tx.amount is None or tx.date is None:
-                    continue
-                history.append(tx)
-        except CallErrors as e:
-            log.warning("%s iter_history errors (ignored): %s", institution_name, str(e)[:120])
-
+        # needs every day's rate, fetched in one batch (sync/fx.py).
+        history = _collect_history(w, backend_name, institution_name, account)
         rates = fx.rates_for_days(cur, currency, [_day_of(tx.date) for tx in history])
         tx_count = 0
+        base = f"woob:{institution_id}:{account.id}"
         # Counts (date, amount, label) repeats within THIS pass so a bank
         # with no transaction ids can still store two identical-looking
         # movements - see composite_sync_id().
@@ -323,15 +345,7 @@ def _sync_account_transactions(w, backend_name, institution_id, institution_name
                 continue
             amount_cents = to_cents(tx.amount)
             label = (tx.label or tx.raw or "").strip() or "-"
-            base = f"woob:{institution_id}:{account.id}"
-            legacy_sync_id = None
-            if tx.id:
-                tx_sync_id = f"{base}:{tx.id}"
-            else:
-                key = (tx.date, amount_cents, label)
-                seen_composites[key] = seen_composites.get(key, 0) + 1
-                tx_sync_id = composite_sync_id(base, tx.date, amount_cents, label, seen_composites[key])
-                legacy_sync_id = legacy_composite_sync_id(base, tx.date, amount_cents)
+            tx_sync_id, legacy_sync_id = _transaction_sync_ids(base, tx, amount_cents, label, seen_composites)
             upsert_transaction(
                 cur,
                 account_id=account_db_id,
@@ -560,7 +574,7 @@ def run(institution_id: str, institution_name: str, module: str, login, password
     except BackendConfigError as e:
         # `auth_required`: the fix is on the user's side, in Settings, and the
         # reminder is worth repeating until they make it.
-        log.error("%s: %s", institution_name, e)
+        log.exception("%s: credentials or settings refused", institution_name)
         fail_conn = get_conn()
         _fail(fail_conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor), fail_conn, sync_source, "auth_required", str(e))
         return {"accounts": 0, "error": "config_invalid"}
@@ -569,7 +583,7 @@ def run(institution_id: str, institution_name: str, module: str, login, password
         # package the image does not ship, and auth_required sends them round a
         # reconnect loop that cannot succeed. It also alerts once instead of
         # every 24h, which is right for something only a new image can change.
-        log.error("%s: %s", institution_name, e)
+        log.exception("%s: module unavailable", institution_name)
         fail_conn = get_conn()
         _fail(
             fail_conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor),
