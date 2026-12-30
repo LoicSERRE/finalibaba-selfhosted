@@ -38,11 +38,6 @@ const ERROR_KEYS: Record<string, string> = {
   invalid_date: "errorDate",
 };
 
-/** The `loanTerms` message for a refused loan, in both the add and the edit dialog. */
-export function loanTermsErrorKey(error: string): string {
-  return ERROR_KEYS[error] ?? "errorUnexpected";
-}
-
 type FieldInput = string | null;
 type Field = FieldInput | undefined;
 type Parsed<T> = { ok: true; value: T | null } | { ok: false };
@@ -167,4 +162,9 @@ export function loanTermsValues(loan: {
     endDate: dayText(loan.loanEndDate),
     fundsOnAccounts: loan.loanFundsOnAccounts ?? false,
   };
+}
+
+/** The `loanTerms` message for a refused loan, in both the add and the edit dialog. */
+export function loanTermsErrorKey(error: string): string {
+  return ERROR_KEYS[error] ?? "errorUnexpected";
 }

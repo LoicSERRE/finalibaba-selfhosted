@@ -42,7 +42,7 @@ Demand-driven, not scheduled. Each needs a real user asking, or a materially big
 - **Six portfolio alert rule kinds.**
 - **Trade Republic live updates**: an account push no longer ends the listening session it arrives on.
 - **Releases**: `latest` only moves once both images, on both platforms, have passed their scan.
-- **Pre-tag audit**: every scanner at zero, SonarQube 26.8 cleared, lizard down to 22 / 57, JS coverage 84.38%, Python 75%.
+- **Pre-tag audit**: every scanner at zero, SonarQube 26.8 cleared, lizard at 22 / 56, JS coverage 84.38%, Python 75%.
 
 v2.24 and v2.25: see the [release notes](https://github.com/LoicSERRE/finalibaba-selfhosted/releases).
 
