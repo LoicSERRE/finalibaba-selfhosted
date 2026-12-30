@@ -346,7 +346,7 @@ async def _subscribe_session(session: _Session) -> None:
     log.info("TR realtime [%s]: listening on %s", session.label, accepted)
 
 
-def _on_price_tick(session: _Session, ticker_id: str, payload, now: float) -> None:
+async def _on_price_tick(session: _Session, ticker_id: str, payload, now: float) -> None:
     """Keep the latest price of each instrument, written at most once per
     PRICE_WRITE_INTERVAL_S."""
     price_cents = ticker_price_cents(payload)
@@ -359,10 +359,10 @@ def _on_price_tick(session: _Session, ticker_id: str, payload, now: float) -> No
     session.conn.commit()
     session.ticked = {}
     if changed:
-        _notify(session.owner_user_id)
+        await asyncio.to_thread(_notify, session.owner_user_id)
 
 
-def _on_account_push(session: _Session, now: float) -> None:
+async def _on_account_push(session: _Session, now: float) -> None:
     """Something moved: re-derive the real delta from the API. A topic that
     pushes constantly would otherwise mean a full fetch cycle each time, so
     this is bounded here rather than trusted to be quiet."""
@@ -370,7 +370,7 @@ def _on_account_push(session: _Session, now: float) -> None:
         return
     session.last_fetch = now
 
-    summary, session.known_tx_ids = _fetch_and_write_once(
+    summary, session.known_tx_ids = await _fetch_and_write_once(
         session.api, session.cur,
         institution_id=session.institution_id, sec_accounts=session.sec_accounts, has_crypto=session.has_crypto,
         cash_account_id=session.cash_account_id, known_tx_ids=session.known_tx_ids, source=session.source,
@@ -378,7 +378,8 @@ def _on_account_push(session: _Session, now: float) -> None:
     )
     session.conn.commit()
     log.info("TR realtime [%s]: push processed - %s", session.label, summary)
-    _notify_and_followup(session.owner_user_id)
+    # Off the loop: these wait on the app, and the loop also serves the API.
+    await asyncio.to_thread(_notify_and_followup, session.owner_user_id)
 
 
 async def _handle_next_push(session: _Session) -> None:
@@ -404,9 +405,9 @@ async def _handle_next_push(session: _Session) -> None:
 
     now = asyncio.get_event_loop().time()
     if (subscription or {}).get("type") == "ticker":
-        _on_price_tick(session, subscription["id"], payload, now)
+        await _on_price_tick(session, subscription["id"], payload, now)
     else:
-        _on_account_push(session, now)
+        await _on_account_push(session, now)
 
 
 async def _run_one_session(institution_id: str | None = None) -> None:

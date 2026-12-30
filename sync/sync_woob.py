@@ -18,6 +18,7 @@ from pathlib import Path
 import psycopg2.extras
 
 import fx
+import redaction
 import setup_locks
 import woob_config
 import woob_errors
@@ -137,6 +138,7 @@ def load_backend_or_explain(w, module: str, backend_name: str, login, password, 
     from woob.exceptions import ModuleLoadError
     from woob.tools.backend import Module
 
+    redaction.register(login, password, *(extra or {}).values())
     try:
         ensure_module_installed(w, module)
         loaded = w.modules_loader.get_or_load_module(module)

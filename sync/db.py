@@ -12,6 +12,7 @@ import psycopg2.extras
 import fx
 from crypto_at_rest import decrypt_institution_row
 from disposals import record_disposals, snapshot_holdings
+from redaction import redact
 
 log = logging.getLogger(__name__)
 
@@ -843,5 +844,5 @@ def write_sync_log(cur, source: str, status: str, message: str | None = None):
         INSERT INTO "SyncLog" (id, source, status, message, "userId", "createdAt")
         VALUES (%s, %s, %s, %s, COALESCE(%s, 'user-owner'), NOW())
         """,
-        (str(uuid.uuid4()), source, status, message, _sync_log_owner(cur, source)),
+        (str(uuid.uuid4()), source, status, message and redact(message), _sync_log_owner(cur, source)),
     )
