@@ -22,7 +22,7 @@ import type { TaxTreatment } from "@/app/generated/prisma/enums";
 import { cryptoGlobalGains } from "@/lib/domain/crypto-global-method";
 
 export const FR_LOSS_CARRY_YEARS = 10;
-export const FR_CRYPTO_EXEMPTION_CENTS = BigInt(305_00);
+export const FR_CRYPTO_EXEMPTION_CENTS = BigInt(30_500); // 305 EUR
 
 /**
  * Wrappers taxed when money LEAVES them, never on a sale inside. They are
@@ -95,10 +95,14 @@ export interface TaxDueResult {
 const ZERO = BigInt(0);
 
 /** The tax of a year is debited by 30 September N+1 in France (a balance up
- *  to 300 EUR is collected at the end of September); elsewhere the
- *  date is unknown and the debt is dropped once year N+1 is over. */
-function settleBy(year: number, france: boolean): Date {
-  return france ? new Date(Date.UTC(year + 1, 8, 30, 23, 59, 59)) : new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
+ *  to 300 EUR is collected at the end of September). */
+function frenchDueDate(year: number): Date {
+  return new Date(Date.UTC(year + 1, 8, 30, 23, 59, 59));
+}
+
+/** Elsewhere the date is unknown and the debt is dropped once year N+1 is over. */
+function endOfNextYear(year: number): Date {
+  return new Date(Date.UTC(year + 1, 11, 31, 23, 59, 59));
 }
 
 /** One pool of gains and losses that net against each other at one rate. */
@@ -147,8 +151,16 @@ function markCryptoExemption(row: TaxYear, proceeds: bigint, france: boolean): b
   return row.cryptoExempt;
 }
 
+/** Tax what is left of a year's gain, or say that no rate covers it. */
+function addTax(row: TaxYear, taxable: bigint, rate: number | null) {
+  if (rate !== null) row.taxCents += BigInt(Math.round(Number(taxable) * rate));
+  else if (taxable > ZERO) row.hasUnratedGain = true;
+}
+
 /** Tax one pool year by year, adding its figures to the year rows. */
 function taxPool(pool: Pool, france: boolean, cryptoProceeds: ReadonlyMap<number, bigint>, yearRow: (year: number) => TaxYear) {
+  // Only securities losses carry forward, and only under French rules.
+  const carriesLosses = france && !pool.crypto;
   const carried: { year: number; left: bigint }[] = [];
   for (const year of [...pool.byYear.keys()].sort((a, b) => a - b)) {
     const { gain } = pool.byYear.get(year)!;
@@ -156,17 +168,12 @@ function taxPool(pool: Pool, france: boolean, cryptoProceeds: ReadonlyMap<number
     row.realizedGainCents += gain;
     if (pool.crypto && markCryptoExemption(row, cryptoProceeds.get(year) ?? ZERO, france)) continue;
     if (gain < ZERO) {
-      // Only securities losses carry forward, and only under French rules.
-      if (france && !pool.crypto) carried.push({ year, left: -gain });
+      if (carriesLosses) carried.push({ year, left: -gain });
       continue;
     }
-    const used = france && !pool.crypto ? applyCarriedLosses(carried, year, gain) : ZERO;
+    const used = carriesLosses ? applyCarriedLosses(carried, year, gain) : ZERO;
     row.lossUsedCents += used;
-    if (pool.rate === null) {
-      if (gain > used) row.hasUnratedGain = true;
-      continue;
-    }
-    row.taxCents += BigInt(Math.round(Number(gain - used) * pool.rate));
+    addTax(row, gain - used, pool.rate);
   }
 }
 
@@ -180,10 +187,11 @@ export function computeTaxDue(
   const yearRow = (year: number): TaxYear => {
     let row = years.get(year);
     if (!row) {
-      const settled = opts.paidYears.has(year) || opts.now > settleBy(year, france);
+      const dueDate = france ? frenchDueDate(year) : null;
+      const settled = opts.paidYears.has(year) || opts.now > (dueDate ?? endOfNextYear(year));
       row = {
         year, realizedGainCents: ZERO, lossUsedCents: ZERO, cryptoProceedsCents: ZERO, cryptoExempt: false, cryptoApproximate: false,
-        taxCents: ZERO, dueDate: france ? settleBy(year, true) : null, settled, hasUnratedGain: false,
+        taxCents: ZERO, dueDate, settled, hasUnratedGain: false,
       };
       years.set(year, row);
     }

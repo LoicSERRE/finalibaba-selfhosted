@@ -21,7 +21,7 @@ import type { PricePoint } from "@/lib/domain/analytics-market";
 import type { ExternalFlow } from "@/lib/domain/investment-flows";
 
 const DAY_MS = 86_400_000;
-const YEAR_DAYS = 365.25;
+export const YEAR_DAYS = 365.25;
 /** Under a year, an annual rate extrapolates noise: the cumulative figure is given alone. */
 const MIN_ANNUALISED_DAYS = 365;
 /** XIRR is an annual rate by definition; under a month it is noise, past that it says over how long. */
@@ -72,6 +72,21 @@ export function annualize(cumulativePct: number, days: number): number | null {
   return (Math.pow(1 + cumulativePct / 100, YEAR_DAYS / days) - 1) * 100;
 }
 
+/** Each day's last balance per account, and the first day each account has one. */
+function snapshotsByDay(snapshots: readonly BalanceSnapshot[], accountIds: ReadonlySet<string>) {
+  const byDay = new Map<number, Map<string, bigint>>();
+  const firstDay = new Map<string, number>();
+  for (const s of [...snapshots].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime())) {
+    if (!accountIds.has(s.accountId)) continue;
+    const day = dayStart(s.recordedAt);
+    if (!firstDay.has(s.accountId)) firstDay.set(s.accountId, day);
+    const values = byDay.get(day) ?? new Map<string, bigint>();
+    values.set(s.accountId, s.balanceCents);
+    byDay.set(day, values);
+  }
+  return { byDay, firstDay };
+}
+
 /**
  * End-of-day value of the portfolio, every day from the first one on which
  * every account in it has a snapshot (an account whose history starts later
@@ -83,16 +98,7 @@ export function dailyPortfolioValues(
   accountIds: ReadonlySet<string>,
   now: Date,
 ): DailyValue[] {
-  const byDay = new Map<number, Map<string, bigint>>();
-  const firstDay = new Map<string, number>();
-  for (const s of [...snapshots].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime())) {
-    if (!accountIds.has(s.accountId)) continue;
-    const day = dayStart(s.recordedAt);
-    if (!firstDay.has(s.accountId)) firstDay.set(s.accountId, day);
-    const values = byDay.get(day) ?? new Map<string, bigint>();
-    values.set(s.accountId, s.balanceCents);
-    byDay.set(day, values);
-  }
+  const { byDay, firstDay } = snapshotsByDay(snapshots, accountIds);
   if (firstDay.size === 0) return [];
   const start = Math.max(...firstDay.values());
   const end = dayStart(now);

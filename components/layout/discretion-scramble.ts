@@ -43,6 +43,13 @@ function randomSalt(): string {
 
 type Replacement = { original: string; shown: string };
 
+/** The targets an added node brings: itself, and any inside it. */
+function targetsWithin(node: Node): Element[] {
+  if (!(node instanceof Element)) return [];
+  const inner = [...node.querySelectorAll(TARGETS)];
+  return node.matches(TARGETS) ? [node, ...inner] : inner;
+}
+
 /** Starts scrambling under `root`; the returned function stops and restores. */
 export function startScrambling(root: Element = document.body, salt: string = randomSalt()): () => void {
   const replaced = new Map<Text, Replacement>();
@@ -114,11 +121,7 @@ export function startScrambling(root: Element = document.body, salt: string = ra
       const parent = record.target instanceof Element ? record.target : record.target.parentElement;
       const target = parent?.closest(TARGETS);
       if (target) touched.add(target);
-      for (const added of record.addedNodes) {
-        if (!(added instanceof Element)) continue;
-        if (added.matches(TARGETS)) touched.add(added);
-        for (const inner of added.querySelectorAll(TARGETS)) touched.add(inner);
-      }
+      for (const added of record.addedNodes) for (const inner of targetsWithin(added)) touched.add(inner);
     }
     scrambleAll(touched);
     prune();

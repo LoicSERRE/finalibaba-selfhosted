@@ -186,7 +186,8 @@ def test_a_failed_download_is_explained_and_nothing_is_loaded():
     w = FakeWoob(installed=False, install_error=ModuleInstallError("network unreachable"))
     with pytest.raises(ModuleUnavailableError) as excinfo:
         load_backend_or_explain(w, "lcl", "lcl", "x", "y")
-    assert "lcl" in str(excinfo.value) and "network unreachable" in str(excinfo.value)
+    assert "lcl" in str(excinfo.value)
+    assert "network unreachable" in str(excinfo.value)
     assert w.modules_loader.asked == []
     assert w.load_calls == []
 
@@ -204,7 +205,8 @@ def test_the_lcl_patch_rewrites_the_bourse_call_once(tmp_path):
 
     assert "applied" in woob_patches.patch_lcl_bourse_410(pattern)
     patched = browser.read_text()
-    assert "except Exception:" in patched and "if _bourse_ok and self.connexion_bourse():" in patched
+    assert "except Exception:" in patched
+    assert "if _bourse_ok and self.connexion_bourse():" in patched
     compile(patched, str(browser), "exec")  # still valid Python
     assert woob_patches.patch_lcl_bourse_410(pattern) == "already applied"
     assert browser.read_text() == patched

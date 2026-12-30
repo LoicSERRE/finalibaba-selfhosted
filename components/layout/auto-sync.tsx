@@ -110,8 +110,7 @@ export function AutoSync() {
     // Deliberately quiet: a small, translucent pill that never takes a tap
     // meant for what is under it. Top centre on a phone (bottom right is
     // where row actions and the pagination live), bottom right from md.
-    <div
-      role="status"
+    <output
       aria-label={t("syncing")}
       className="pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] left-1/2 -translate-x-1/2 md:top-auto md:left-auto md:translate-x-0 md:bottom-4 md:right-4 z-50 flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/70 backdrop-blur px-2.5 py-1 text-[11px] text-[var(--muted)]"
     >
@@ -120,6 +119,6 @@ export function AutoSync() {
         <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[var(--accent)]" />
       </span>
       {t("syncing")}
-    </div>
+    </output>
   );
 }

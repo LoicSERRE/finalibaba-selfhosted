@@ -98,17 +98,20 @@ export function CommandPalettePanel({ onClose, onHelp }: Props) {
           className="w-full min-h-[44px] bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--muted)] outline-none"
         />
       </div>
-      <ul id="palette-options" role="listbox" aria-label={t("resultsLabel")} className="max-h-[50dvh] overflow-y-auto -mx-2">
-        {items.length === 0 && <li className="px-3 py-6 text-center text-sm text-[var(--muted)]">{t("empty")}</li>}
+      <div id="palette-options" role="listbox" aria-label={t("resultsLabel")} className="max-h-[50dvh] overflow-y-auto">
+        {items.length === 0 && <p className="px-3 py-6 text-center text-sm text-[var(--muted)]">{t("empty")}</p>}
         {items.map((item, index) => (
-          <li
+          // Out of the tab order: the input keeps focus and points at the active option.
+          <button
             key={item.id}
             id={`palette-${item.id}`}
+            type="button"
             role="option"
+            tabIndex={-1}
             aria-selected={index === current}
             onMouseMove={() => setActive(index)}
             onClick={() => run(item)}
-            className={`flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm cursor-pointer ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-left cursor-pointer ${
               index === current ? "bg-[var(--accent)]/15 text-[var(--foreground)]" : "text-[var(--muted)]"
             }`}
           >
@@ -116,9 +119,9 @@ export function CommandPalettePanel({ onClose, onHelp }: Props) {
             <span className="flex-1 min-w-0 truncate text-[var(--foreground)]">{item.label}</span>
             {item.amount && <span className="shrink-0 tabular-nums amount">{item.amount}</span>}
             {item.hint && <span className="shrink-0 text-xs text-[var(--muted)] truncate max-w-[40%]">{item.hint}</span>}
-          </li>
+          </button>
         ))}
-      </ul>
+      </div>
       <p className="text-[11px] text-[var(--muted)]">{t("footer")}</p>
     </div>
   );

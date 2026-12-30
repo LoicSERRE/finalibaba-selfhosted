@@ -23,7 +23,7 @@
 import { classifyFlow } from "@/lib/domain/flows";
 import { isPeaPayIn, type FlowTransaction } from "@/lib/domain/investment-flows";
 
-export const PEA_DEPOSIT_CEILING_CENTS = BigInt(150_000_00);
+export const PEA_DEPOSIT_CEILING_CENTS = BigInt(15_000_000); // 150 000 EUR
 
 export interface PeaAccountInput {
   id: string;

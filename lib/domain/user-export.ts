@@ -338,13 +338,18 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
 /** Narrow structural shapes, so this module needs no Prisma types. */
 type Row = Record<string, unknown>;
 
+function jsonValue(value: unknown): unknown {
+  if (typeof value === "bigint") return value.toString();
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 function pickSettings(settings: Row | null): Record<string, unknown> | null {
   if (!settings) return null;
   const excluded = new Set<string>(SETTINGS_NOT_EXPORTED);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(settings)) {
     if (excluded.has(key)) continue;
-    out[key] = typeof value === "bigint" ? value.toString() : value instanceof Date ? value.toISOString() : value;
+    out[key] = jsonValue(value);
   }
   return out;
 }

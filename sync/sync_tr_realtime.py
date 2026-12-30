@@ -35,6 +35,7 @@ cron uses, not a hand-rolled diff of the pushed payload itself.
 import asyncio
 import logging
 import os
+from dataclasses import dataclass, field
 
 import psycopg2.extras
 
@@ -278,6 +279,136 @@ async def _subscribe_surviving(api, candidates, label):
     return accepted
 
 
+@dataclass
+class _Session:
+    """One open connection: who it belongs to, and how far it has got."""
+
+    api: object
+    conn: object
+    cur: object
+    scope_institution_id: str | None
+    institution_id: str
+    owner_user_id: str | None
+    source: str
+    label: str
+    sec_accounts: dict
+    has_crypto: bool
+    cash_account_id: str
+    known_tx_ids: set[str]
+    last_fetch: float = 0.0
+    last_price_write: float = 0.0
+    ticked: dict[str, int] = field(default_factory=dict)
+
+
+def _open_session(api, conn, cur, institution_id, source, label) -> _Session:
+    """What the listener needs from the database and the account list before
+    it subscribes to anything."""
+    db_institution_id = _resolve_db_institution(cur, institution_id)
+    owner_user_id = institution_owner_id(cur, db_institution_id)
+
+    sec_accounts, has_crypto = _get_securities_accounts(api)
+    api.save_websession()
+
+    cash_account_id = upsert_account(
+        cur,
+        sync_id=tr_sync_id("cash", institution_id),
+        name="Compte espèces",
+        account_type="CHECKING",
+        institution_id=db_institution_id,
+    )
+    cur.execute('SELECT "syncId" FROM "Transaction" WHERE "accountId" = %s', (cash_account_id,))
+    known_tx_ids = {row["syncId"].split(":", 1)[1] for row in cur.fetchall() if row["syncId"]}
+    return _Session(
+        api=api, conn=conn, cur=cur,
+        scope_institution_id=institution_id, institution_id=db_institution_id, owner_user_id=owner_user_id,
+        source=source, label=label,
+        sec_accounts=sec_accounts, has_crypto=has_crypto,
+        cash_account_id=cash_account_id, known_tx_ids=known_tx_ids,
+    )
+
+
+async def _subscribe_session(session: _Session) -> None:
+    isins = _held_isins(session.cur, session.institution_id)
+    session.conn.commit()
+
+    # Resolved before anything else is subscribed: each lookup reads its
+    # own answer off the socket, which nothing else may be pushing to yet.
+    tickers = await _ticker_topics(session.api, isins, session.label)
+
+    candidates = [
+        *BASE_TOPICS,
+        *({"type": "compactPortfolioByType", "secAccNo": n} for ns in session.sec_accounts.values() for n in ns),
+        *tickers,
+    ]
+    accepted = await _subscribe_surviving(session.api, candidates, session.label)
+    if not accepted:
+        raise RuntimeError("Trade Republic accepted none of the subscription topics")
+    log.info("TR realtime [%s]: listening on %s", session.label, accepted)
+
+
+def _on_price_tick(session: _Session, ticker_id: str, payload, now: float) -> None:
+    """Keep the latest price of each instrument, written at most once per
+    PRICE_WRITE_INTERVAL_S."""
+    price_cents = ticker_price_cents(payload)
+    if price_cents:
+        session.ticked[ticker_id.split(".", 1)[0]] = price_cents
+    if not session.ticked or now - session.last_price_write < PRICE_WRITE_INTERVAL_S:
+        return
+    session.last_price_write = now
+    changed = _write_live_prices(session.cur, session.institution_id, session.ticked)
+    session.conn.commit()
+    session.ticked = {}
+    if changed:
+        _notify(session.owner_user_id)
+
+
+def _on_account_push(session: _Session, now: float) -> None:
+    """Something moved: re-derive the real delta from the API. A topic that
+    pushes constantly would otherwise mean a full fetch cycle each time, so
+    this is bounded here rather than trusted to be quiet."""
+    if now - session.last_fetch < MIN_FETCH_INTERVAL_S:
+        return
+    session.last_fetch = now
+
+    summary, session.known_tx_ids = _fetch_and_write_once(
+        session.api, session.cur,
+        institution_id=session.institution_id, sec_accounts=session.sec_accounts, has_crypto=session.has_crypto,
+        cash_account_id=session.cash_account_id, known_tx_ids=session.known_tx_ids, source=session.source,
+        scope_institution_id=session.scope_institution_id,
+    )
+    session.conn.commit()
+    log.info("TR realtime [%s]: push processed - %s", session.label, summary)
+    _notify_and_followup(session.owner_user_id)
+
+
+async def _handle_next_push(session: _Session) -> None:
+    # ONE recv, not one per subscription.
+    #
+    # This used to run api._recv_subscription() concurrently for
+    # each topic, which is three concurrent ws.recv() calls on a
+    # single websocket - forbidden, and the connection raised
+    # ConcurrencyError on the first iteration EVERY time. The
+    # listener therefore connected, logged "listening on [...]",
+    # died, backed off and reconnected, in a loop, without ever
+    # processing a push. That shipped in v1.17 and went unnoticed
+    # for four releases because the log line reads like success
+    # and the tests faked _run_one_session wholesale.
+    #
+    # api.recv() is already the multiplexer: it owns the single
+    # socket, dispatches by subscription id, and returns on both
+    # the initial answer ("A") and every subsequent delta ("D") -
+    # deltas being exactly the change pushes this exists for. Which
+    # topic moved does not matter here, since any push means "go
+    # re-derive the real delta from the API".
+    _sub_id, subscription, payload = await session.api.recv()
+
+    now = asyncio.get_event_loop().time()
+    if (subscription or {}).get("type") == "ticker":
+        _on_price_tick(session, subscription["id"], payload, now)
+    else:
+        _on_account_push(session, now)
+
+
 async def _run_one_session(institution_id: str | None = None) -> None:
     """One connect→subscribe→listen cycle. Raises AuthRequiredError on a
     real session failure (caller stops retrying), any other exception on a
@@ -293,101 +424,19 @@ async def _run_one_session(institution_id: str | None = None) -> None:
     conn = get_conn()
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
-        db_institution_id = _resolve_db_institution(cur, institution_id)
-        owner_user_id = institution_owner_id(cur, db_institution_id)
-
-        sec_accounts, has_crypto = _get_securities_accounts(api)
-        api.save_websession()
-
-        cash_account_id = upsert_account(
-            cur,
-            sync_id=tr_sync_id("cash", institution_id),
-            name="Compte espèces",
-            account_type="CHECKING",
-            institution_id=db_institution_id,
-        )
-        cur.execute('SELECT "syncId" FROM "Transaction" WHERE "accountId" = %s', (cash_account_id,))
-        known_tx_ids = {row["syncId"].split(":", 1)[1] for row in cur.fetchall() if row["syncId"]}
-        isins = _held_isins(cur, db_institution_id)
-        conn.commit()
-
-        # Resolved before anything else is subscribed: each lookup reads its
-        # own answer off the socket, which nothing else may be pushing to yet.
-        tickers = await _ticker_topics(api, isins, label)
-
-        candidates = [
-            *BASE_TOPICS,
-            *({"type": "compactPortfolioByType", "secAccNo": n} for ns in sec_accounts.values() for n in ns),
-            *tickers,
-        ]
-        accepted = await _subscribe_surviving(api, candidates, label)
-        if not accepted:
-            raise RuntimeError("Trade Republic accepted none of the subscription topics")
-
-        log.info("TR realtime [%s]: listening on %s", label, accepted)
-        last_fetch = 0.0
-        last_price_write = 0.0
-        ticked: dict[str, int] = {}
-
+        session = _open_session(api, conn, cur, institution_id, source, label)
+        await _subscribe_session(session)
         while True:
             try:
-                # ONE recv, not one per subscription.
-                #
-                # This used to run api._recv_subscription() concurrently for
-                # each topic, which is three concurrent ws.recv() calls on a
-                # single websocket - forbidden, and the connection raised
-                # ConcurrencyError on the first iteration EVERY time. The
-                # listener therefore connected, logged "listening on [...]",
-                # died, backed off and reconnected, in a loop, without ever
-                # processing a push. That shipped in v1.17 and went unnoticed
-                # for four releases because the log line reads like success
-                # and the tests faked _run_one_session wholesale.
-                #
-                # api.recv() is already the multiplexer: it owns the single
-                # socket, dispatches by subscription id, and returns on both
-                # the initial answer ("A") and every subsequent delta ("D") -
-                # deltas being exactly the change pushes this exists for. Which
-                # topic moved does not matter here, since any push means "go
-                # re-derive the real delta from the API".
-                _sub_id, subscription, payload = await api.recv()
-
-                # A topic that pushes on every price tick would otherwise mean
-                # a full fetch cycle per tick. Bounded here rather than trusted
-                # to be quiet.
-                now = asyncio.get_event_loop().time()
-                if (subscription or {}).get("type") == "ticker":
-                    price_cents = ticker_price_cents(payload)
-                    if price_cents:
-                        ticked[subscription["id"].split(".", 1)[0]] = price_cents
-                    if ticked and now - last_price_write >= PRICE_WRITE_INTERVAL_S:
-                        last_price_write = now
-                        changed = _write_live_prices(cur, db_institution_id, ticked)
-                        conn.commit()
-                        ticked = {}
-                        if changed:
-                            _notify(owner_user_id)
-                    continue
-                if now - last_fetch < MIN_FETCH_INTERVAL_S:
-                    continue
-                last_fetch = now
-
-                summary, known_tx_ids = _fetch_and_write_once(
-                    api, cur,
-                    institution_id=db_institution_id, sec_accounts=sec_accounts, has_crypto=has_crypto,
-                    cash_account_id=cash_account_id, known_tx_ids=known_tx_ids, source=source,
-                    scope_institution_id=institution_id,
-                )
-                conn.commit()
-                log.info("TR realtime [%s]: push processed - %s", label, summary)
-                _notify_and_followup(owner_user_id)
+                await _handle_next_push(session)
             except Exception as e:
-                if _is_auth_error(e):
-                    conn.commit()
-                    _mark_auth_required_realtime(
-                        source, "Session expirée - reconnecte depuis Paramètres → Trade Republic"
-                    )
-                    raise AuthRequiredError(f"Trade Republic ({label}): session expired.") from e
-                raise
+                if not _is_auth_error(e):
+                    raise
+                conn.commit()
+                _mark_auth_required_realtime(
+                    source, "Session expirée - reconnecte depuis Paramètres → Trade Republic"
+                )
+                raise AuthRequiredError(f"Trade Republic ({label}): session expired.") from e
     finally:
         cur.close()
         conn.close()

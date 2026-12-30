@@ -166,7 +166,8 @@ def test_an_approval_in_the_app_connects_with_no_code(env):
     env["api"] = api
     start_setup(INST)
     assert complete_setup(INST) == {"status": "connected"}
-    assert api.completed and api.completed_with is None
+    assert api.completed
+    assert api.completed_with is None
     assert INST not in setup_tr_institution._pending
 
 

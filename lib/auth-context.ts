@@ -455,7 +455,7 @@ export async function viewerCompanies(userId: string): Promise<{ id: string; nam
   });
   // The same rule as companyRole, so a former associate is not listed a
   // company they can no longer open.
-  const roles = await Promise.all(rows.map((c) => (c.managerUserId === userId ? "manager" : companyRole(userId, c.id))));
+  const roles = await Promise.all(rows.map(async (c) => (c.managerUserId === userId ? "manager" : companyRole(userId, c.id))));
   return rows.flatMap((c, i) => {
     const role = roles[i];
     return role ? [{ id: c.id, name: c.name, role }] : [];

@@ -29,7 +29,7 @@ export async function updateLoanTerms(
     where: { id: accountId },
     select: { type: true, syncId: true, gocardlessAccountId: true },
   });
-  if (!account || account.type !== "LOAN") return actionError("not_a_loan");
+  if (account?.type !== "LOAN") return actionError("not_a_loan");
 
   const field = (name: string) => formData.get(name) as string | null;
   const parsed = parseLoanTerms({

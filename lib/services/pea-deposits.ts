@@ -16,7 +16,7 @@ export async function loadPeaDeposits(accountId: string): Promise<PeaDeposits | 
     where: { id: accountId },
     select: { id: true, userId: true, type: true, investmentSubtype: true, institutionId: true },
   });
-  if (!pea || pea.type !== "INVESTMENT" || pea.investmentSubtype !== "PEA") return null;
+  if (pea?.type !== "INVESTMENT" || pea.investmentSubtype !== "PEA") return null;
   const accounts = pea.institutionId
     ? await prisma.account.findMany({
         where: { institutionId: pea.institutionId, userId: pea.userId },

@@ -29,7 +29,8 @@ export type LoanTermsError =
   | "invalid_insurance"
   | "invalid_date";
 
-type Field = string | null | undefined;
+type FieldInput = string | null;
+type Field = FieldInput | undefined;
 type Parsed<T> = { ok: true; value: T | null } | { ok: false };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,15 +68,15 @@ function rate(raw: Field): Parsed<number> {
 // Named rather than inline: an object type in the signature hides the
 // function from lizard (scripts/lizard-blind-spots.py).
 export type LoanTermsFields = {
-  amount?: Field;
-  rate?: Field;
-  startDate?: Field;
-  durationMonths?: Field;
-  deferralMonths?: Field;
-  insurance?: Field;
-  endDate?: Field;
+  amount?: FieldInput;
+  rate?: FieldInput;
+  startDate?: FieldInput;
+  durationMonths?: FieldInput;
+  deferralMonths?: FieldInput;
+  insurance?: FieldInput;
+  endDate?: FieldInput;
   /** A checkbox: "on" when ticked, absent otherwise. */
-  fundsOnAccounts?: Field;
+  fundsOnAccounts?: FieldInput;
 };
 type ParsedTerms = { ok: true; terms: LoanTerms } | { ok: false; error: LoanTermsError };
 

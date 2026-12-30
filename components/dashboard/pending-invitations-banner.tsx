@@ -15,8 +15,7 @@ export async function PendingInvitationsBanner({ shares, companies }: Readonly<{
   const linkClass =
     "inline-flex items-center min-h-11 px-2 text-sm text-[var(--accent-text)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded";
   return (
-    <div
-      role="status"
+    <output
       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-2.5 text-sm"
     >
       <span className="text-[var(--foreground)]">{t("summary", { count: shares + companies })}</span>
@@ -32,6 +31,6 @@ export async function PendingInvitationsBanner({ shares, companies }: Readonly<{
           </Link>
         )}
       </span>
-    </div>
+    </output>
   );
 }

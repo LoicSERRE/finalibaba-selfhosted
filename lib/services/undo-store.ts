@@ -45,7 +45,7 @@ export function rememberUndo(userId: string, value: unknown, now?: number): stri
  */
 export function takeUndo(userId: string, token: string, now?: number): unknown {
   const entry = store.get(token);
-  if (!entry || entry.userId !== userId) return null;
+  if (entry?.userId !== userId) return null;
   store.delete(token);
   return entry.expiresAt > (now ?? Date.now()) ? entry.value : null;
 }

@@ -80,6 +80,23 @@ export async function generateViewport(): Promise<Viewport> {
   };
 }
 
+type LayoutViewer = {
+  viewer: Awaited<ReturnType<typeof getPublicViewer>>;
+  sessionEnded: boolean;
+  endedReason: "deleted" | "revoked";
+};
+
+async function layoutViewer(): Promise<LayoutViewer> {
+  try {
+    return { viewer: await getPublicViewer(), sessionEnded: false, endedReason: "deleted" };
+  } catch (e) {
+    // Deleted OR revoked: both mean this browser must be signed out, but the
+    // two say very different things to the person reading the screen.
+    if (!isEndedSession(e)) throw e;
+    return { viewer: null, sessionEnded: true, endedReason: isRevokedSession(e) ? "revoked" : "deleted" };
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -114,18 +131,7 @@ export default async function RootLayout({
   // (/login, /invite/*, /shared/*), where nobody is signed in. A null viewer
   // there draws a bare shell and nothing that reads user data; anywhere else it
   // goes to /login. It never resolves to the owner.
-  let viewer: Awaited<ReturnType<typeof getPublicViewer>> = null;
-  let sessionEnded = false;
-  let endedReason: "deleted" | "revoked" = "deleted";
-  try {
-    viewer = await getPublicViewer();
-  } catch (e) {
-    // Deleted OR revoked: both mean this browser must be signed out, but the
-    // two say very different things to the person reading the screen.
-    if (!isEndedSession(e)) throw e;
-    sessionEnded = true;
-    endedReason = isRevokedSession(e) ? "revoked" : "deleted";
-  }
+  const { viewer, sessionEnded, endedReason } = await layoutViewer();
 
   const pathname = (await headers()).get("x-pathname") ?? "";
   // The middleware sends anonymous requests for private routes to /login

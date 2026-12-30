@@ -21,7 +21,9 @@ const TONE_ICONS: Record<Tone, typeof AlertTriangle> = {
  * dependency or global provider.
  *
  * An error is announced immediately (`role="alert"`); a success politely
- * (`role="status"`), so a screen reader does not interrupt for good news.
+ * (`aria-live`), so a screen reader does not interrupt for good news. Not an
+ * <output>: a form reset rewrites its content, and React resets a form once
+ * its action has run - the message vanished as it appeared.
  * Renders nothing without a message, so a form can mount it unconditionally.
  */
 export function FormAlert({
@@ -31,13 +33,13 @@ export function FormAlert({
 }: Readonly<{ tone: Tone; children?: React.ReactNode; className?: string }>) {
   if (!children) return null;
   const Icon = TONE_ICONS[tone];
-  return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${TONE_CLASSES[tone]} ${className}`}
-    >
+  const box = `flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${TONE_CLASSES[tone]} ${className}`;
+  const content = (
+    <>
       <Icon size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
       <div>{children}</div>
-    </div>
+    </>
   );
+  if (tone === "error") return <div role="alert" className={box}>{content}</div>;
+  return <div aria-live="polite" aria-atomic="true" className={box}>{content}</div>;
 }

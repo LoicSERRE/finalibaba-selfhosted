@@ -139,7 +139,8 @@ def test_the_base_comes_from_instance_config_and_sticks():
     # Cached once found: it never changes afterwards.
     cur.base = "GBP"
     assert fx.base_currency(cur) == "USD"
-    assert fx.is_base(cur, "USD") and not fx.is_base(cur, "EUR")
+    assert fx.is_base(cur, "USD")
+    assert not fx.is_base(cur, "EUR")
 
 
 def test_before_the_app_settled_it_the_variable_then_eur(monkeypatch):

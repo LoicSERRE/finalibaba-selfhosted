@@ -139,7 +139,7 @@ export default async function TransactionsPage({
                   actions={
                     readOnly
                       ? []
-                      : [<TransactionNoteButton key="note" transactionId={tx.id} label={tx.label} note={tx.note} tags={tx.tags} suggestions={tags} />]
+                      : [{ id: "note", node: <TransactionNoteButton transactionId={tx.id} label={tx.label} note={tx.note} tags={tx.tags} suggestions={tags} /> }]
                   }
                   amountCents={tx.amountCents}
                   category={

@@ -93,24 +93,26 @@ function taxDueLines(taxDue: readonly TaxDueExport[] | undefined, s: ExportStrin
   ];
 }
 
+/** What the document covers; a section left out is not printed. */
+export type AccountsMarkdownInput = {
+  fiat?: FiatAccountExport[];
+  invest?: InvestAccountExport[];
+  realEstate?: RealEstateAccountExport[];
+  automobiles?: AutomobileAccountExport[];
+  loans?: LoanAccountExport[];
+  /** ISO instant the data was last recorded (lib/services/data-as-of.ts). */
+  dataAsOf?: string | null;
+  /** v2.25: tax on realised gains still owed, a debt like the loans above it. */
+  taxDue?: readonly TaxDueExport[];
+};
+
 // Single-pass markdown builder covering every account-type section - see
 // __tests__/export-completeness.test.ts, which specifically depends on every
 // field being wired into this one function so a completeness check can find
 // it. Splitting per-section would scatter that guarantee across files.
 // eslint-disable-next-line sonarjs/cognitive-complexity
-export function buildMarkdown(
-  fiat: FiatAccountExport[],
-  invest: InvestAccountExport[],
-  realEstate: RealEstateAccountExport[],
-  automobiles: AutomobileAccountExport[],
-  loans: LoanAccountExport[],
-  s: ExportStrings,
-  intlLocale: string,
-  /** ISO instant the data was last recorded (lib/services/data-as-of.ts). */
-  dataAsOf?: string | null,
-  /** v2.25: tax on realised gains still owed, a debt like the loans above it. */
-  taxDue?: readonly TaxDueExport[]
-): string {
+export function buildMarkdown(input: AccountsMarkdownInput, s: ExportStrings, intlLocale: string): string {
+  const { fiat = [], invest = [], realEstate = [], automobiles = [], loans = [], dataAsOf, taxDue } = input;
   const f = exportFormat(intlLocale);
   const item = (label: string, value: string) => `- ${s.field(label, value)}`;
   const lines: string[] = [`# ${s.title} - ${f.longDate(new Date())}`, "", ...dataAsOfLines(dataAsOf, s.dataAsOf, f)];
