@@ -137,7 +137,8 @@ overrides:
   # GHSA-37g9-w4hg-h9qr - memory exhaustion via unbounded automatic pong
   # replies. Test time only (vitest>happy-dom>ws), outside the --prod gate,
   # overridden anyway since it is a free minor bump. Bounded to 8.x.
-  ws: ">=8.23.0 <9.0.0"
+  # Raised (2026-12) for GHSA-rx28-c24h-x234 (high, retained buffers), 8.23.2.
+  ws: ">=8.23.2 <9.0.0"
   # pnpm's override selector only supports one level of "parent>dep" -
   # 3-segment chains like npm's nested "eslint > minimatch > brace-expansion"
   # override aren't valid syntax here. Scoping by minimatch's OWN version
@@ -181,7 +182,8 @@ overrides:
   # literal input, fixed in 11.0.8). The selector now also covers 11.0.1-11.0.7
   # so eslint-plugin-sonarjs's own 11.x copy moves too, not only the 10.x line
   # typescript-estree requested. Lint time only, still bounded to 11.x.
-  "minimatch@>=10.0.0 <11.0.8": ">=11.0.8 <12.0.0"
+  # Raised again (2026-12) for GHSA-p9q2-3w37-w9wr (medium), fixed in 11.0.25.
+  "minimatch@>=10.0.0 <11.0.25": ">=11.0.25 <12.0.0"
   "minimatch@3.1.5>brace-expansion": ">=1.1.21 <2.0.0"
   # GHSA-rfgr-cjwv-66j6 (medium) - ReDoS in range parsing. 6.x comes through
   # @babel/core (styled-jsx under next, so shipped) and the eslint plugins,
