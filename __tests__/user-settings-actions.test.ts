@@ -23,7 +23,7 @@ vi.mock("@/lib/auth-context", () => ({
   getViewer: vi.fn(async () => ({ id: "user-owner", role: "ADMIN", isMonoMode: true })),
 }));
 
-import { updateFinancialProfile, updateTaxSettings } from "@/lib/actions/user-settings";
+import { updateFinancialProfile, updateProjectionSettings, updateTaxSettings } from "@/lib/actions/user-settings";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -94,6 +94,26 @@ describe("updateTaxSettings", () => {
     expect(written.taxRatePea).toBe(1);
     expect(written.taxRateCto).toBe(0);
     expect(written.taxRateCrypto).toBeCloseTo(0.314, 6);
+  });
+});
+
+describe("updateProjectionSettings", () => {
+  it("writes only the projection reference, as a ratio and years", async () => {
+    await updateProjectionSettings(form({ projectionReferenceRate: "6.5", projectionReferenceYears: "15" }));
+    expect(writtenFields()).toEqual(["projectionReferenceRate", "projectionReferenceYears"]);
+    expect(upsertMock.mock.calls[0][0].where).toEqual({ userId: "user-owner" });
+    const written = upsertMock.mock.calls[0][0].update;
+    expect(written.projectionReferenceRate).toBeCloseTo(0.065, 10);
+    expect(written.projectionReferenceYears).toBe(15);
+  });
+
+  it("keeps the defaults for unreadable fields and clamps the rest", async () => {
+    await updateProjectionSettings(form({ projectionReferenceRate: "", projectionReferenceYears: "abc" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.07, projectionReferenceYears: 10 });
+
+    upsertMock.mockClear();
+    await updateProjectionSettings(form({ projectionReferenceRate: "300", projectionReferenceYears: "-4" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.2, projectionReferenceYears: 0 });
   });
 });
 

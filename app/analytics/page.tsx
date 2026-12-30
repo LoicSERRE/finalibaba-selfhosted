@@ -27,6 +27,7 @@ import { KpiCards } from "@/components/analytics/kpi-cards";
 import { CashflowCards } from "@/components/analytics/cashflow-cards";
 import { GoalAndPassiveIncome } from "@/components/analytics/goal-and-passive-income";
 import { SavingsInterestEstimateSection } from "@/components/analytics/savings-interest-estimate-section";
+import { DEFAULT_RETURN_REFERENCE, projectionReturnBasis } from "@/lib/domain/projection";
 import { ProjectionChart } from "@/components/analytics/projection-chart";
 import { DividendCalendarSection } from "@/components/analytics/dividend-calendar-section";
 import { InvestmentPerformanceSection } from "@/components/analytics/investment-performance-section";
@@ -53,6 +54,8 @@ const UNCONFIGURED_SETTINGS = {
   taxRatePea: FR_SOCIAL_LEVIES_RATE,
   taxRateCto: FR_PFU_TOTAL_RATE,
   taxRateCrypto: FR_PFU_TOTAL_RATE,
+  projectionReferenceRate: DEFAULT_RETURN_REFERENCE.referenceRate,
+  projectionReferenceYears: DEFAULT_RETURN_REFERENCE.referenceYears,
 } as const;
 
 export default async function AnalyticsPage() {
@@ -300,6 +303,10 @@ export default async function AnalyticsPage() {
             defaultLiquidReturnPct={
               result.weightedSavingsRatePct !== null ? Math.max(0, Math.round(result.weightedSavingsRatePct * 1000) / 10) : 1.5
             }
+            returnBasis={projectionReturnBasis(result.investReturns.twr, {
+              referenceRate: settings.projectionReferenceRate,
+              referenceYears: settings.projectionReferenceYears,
+            })}
             effectiveTaxRate={result.effectiveTaxRate}
             currentLatentTaxCents={Number(result.totalLatentTax)}
           />

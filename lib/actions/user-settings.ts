@@ -1,6 +1,7 @@
 "use server";
 
 import { FR_PFU_TOTAL_RATE, FR_SOCIAL_LEVIES_RATE, isCountryCode } from "@/lib/domain/tax-locale";
+import { DEFAULT_RETURN_REFERENCE, MAX_REFERENCE_RATE, MAX_REFERENCE_YEARS } from "@/lib/domain/projection";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { parseCents } from "@/lib/utils/format";
@@ -96,7 +97,19 @@ export async function updateTaxSettings(formData: FormData) {
   });
 }
 
-/** Only the columns these two forms own - spelled out rather than derived from
+export async function updateProjectionSettings(formData: FormData) {
+  // Unreadable is the default rather than NaN, which would blank the chart.
+  const bounded = (field: string, scale: number, max: number, fallback: number) => {
+    const value = Number.parseFloat((formData.get(field) as string) ?? "") / scale;
+    return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : fallback;
+  };
+  await writeUserSettings({
+    projectionReferenceRate: bounded("projectionReferenceRate", 100, MAX_REFERENCE_RATE, DEFAULT_RETURN_REFERENCE.referenceRate),
+    projectionReferenceYears: bounded("projectionReferenceYears", 1, MAX_REFERENCE_YEARS, DEFAULT_RETURN_REFERENCE.referenceYears),
+  });
+}
+
+/** Only the columns these forms own - spelled out rather than derived from
  *  Prisma's update input, which permits field-update operators that the create
  *  half of the upsert below cannot accept. */
 type UserSettingsPatch = {
@@ -107,6 +120,8 @@ type UserSettingsPatch = {
   taxRatePea?: number;
   taxRateCto?: number;
   taxRateCrypto?: number;
+  projectionReferenceRate?: number;
+  projectionReferenceYears?: number;
 };
 
 async function writeUserSettings(data: UserSettingsPatch) {

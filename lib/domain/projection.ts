@@ -1,3 +1,5 @@
+import { YEAR_DAYS, type TwrResult } from "@/lib/domain/investment-returns";
+
 // Long-term net worth projection: closed-form per year rather than an
 // iterative simulation, which avoids float drift across 30 iterations.
 //
@@ -195,5 +197,83 @@ export function projectScenarios(p: ScenarioParams): ScenarioProjection {
     pessimistic: projectScenario(p, p.investedReturnRates.pessimistic),
     central: projectScenario(p, p.investedReturnRates.central),
     optimistic: projectScenario(p, p.investedReturnRates.optimistic),
+  };
+}
+
+/** What the measured return is blended with: UserSettings.projectionReference*. */
+export interface ReturnReference {
+  /** A year, 0-1 ratio. */
+  referenceRate: number;
+  /** How many years of history the reference counts for. */
+  referenceYears: number;
+}
+
+export const DEFAULT_RETURN_REFERENCE: ReturnReference = { referenceRate: 0.07, referenceYears: 10 };
+/** What Settings accepts. */
+export const MAX_REFERENCE_RATE = 0.2;
+export const MAX_REFERENCE_YEARS = 50;
+
+/**
+ * (n * r + k * ref) / (n + k): the measured return weighs its own years of
+ * history, the reference k years. A lucky first year then barely moves a
+ * 30-year projection, and a long history ends up speaking for itself.
+ */
+export function blendedReturnRate(
+  params: ReturnReference & { historyYears: number; measuredRate: number },
+): number {
+  const { historyYears: n, measuredRate: r, referenceRate: ref, referenceYears: k } = params;
+  if (n <= 0) return ref;
+  return (n * r + k * ref) / (n + k);
+}
+
+/**
+ * Under a month, annualising explodes faster than the small weight of the
+ * history shrinks it: +5 % in two days would give a central rate above 400 %.
+ */
+const MIN_MEASURED_DAYS = 30;
+
+/**
+ * The TWR as an annual rate (0-1 ratio), under a year of history too: here it
+ * only ever counts for the time it covers, unlike TwrResult.annualizedPct,
+ * which is shown on its own and stays null under a year.
+ */
+export function annualizedTwr(twr: TwrResult | null): number | null {
+  if (twr === null || twr.days < MIN_MEASURED_DAYS) return null;
+  const growth = 1 + twr.cumulativePct / 100;
+  if (Number.isNaN(growth) || growth < 0) return null;
+  return growth ** (YEAR_DAYS / twr.days) - 1;
+}
+
+/** Where the projection's central rate comes from, in % a year, ready to show. */
+export interface ProjectionReturnBasis {
+  /** null = not enough history: the central rate is the reference. */
+  measured: { pct: number; months: number } | null;
+  referencePct: number;
+  centralPct: number;
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+export function projectionReturnBasis(twr: TwrResult | null, reference: ReturnReference): ProjectionReturnBasis {
+  const referencePct = round2(reference.referenceRate * 100);
+  const measuredRate = annualizedTwr(twr);
+  if (twr === null || measuredRate === null) return { measured: null, referencePct, centralPct: referencePct };
+  const historyYears = twr.days / YEAR_DAYS;
+  return {
+    measured: { pct: round2(measuredRate * 100), months: Math.round(historyYears * 12) },
+    referencePct,
+    centralPct: round2(blendedReturnRate({ historyYears, measuredRate, ...reference }) * 100),
+  };
+}
+
+const PESSIMISTIC_GAP_PCT = 3;
+const OPTIMISTIC_GAP_PCT = 2;
+
+/** The three starting rates, % a year. */
+export function scenarioRatesAround(centralPct: number): ScenarioRates {
+  return {
+    pessimistic: round2(centralPct - PESSIMISTIC_GAP_PCT),
+    central: centralPct,
+    optimistic: round2(centralPct + OPTIMISTIC_GAP_PCT),
   };
 }
