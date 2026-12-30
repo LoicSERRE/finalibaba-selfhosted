@@ -12,7 +12,7 @@ RUN apk add --no-cache libc6-compat
 # affect reproducibility, it's just the installer for the exact pnpm version
 # pinned in package.json's "packageManager" field, so every stage (and CI)
 # resolves packages identically regardless of which corepack fetched it.
-RUN npm install -g corepack@latest && corepack enable
+RUN npm install -g corepack@0.37.0 && corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # --ignore-scripts: prisma/schema.prisma isn't copied into this stage, so the
@@ -38,7 +38,7 @@ RUN --mount=type=cache,id=pnpm-store-deps,target=/root/.local/share/pnpm \
 # ── builder ────────────────────────────────────────────────────────────────────
 FROM node:26-alpine3.24 AS builder
 RUN apk add --no-cache libc6-compat
-RUN npm install -g corepack@latest && corepack enable
+RUN npm install -g corepack@0.37.0 && corepack enable
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -100,7 +100,7 @@ FROM node:26-alpine3.24 AS runner
 # unpinned, so the durable fix is pulling current packages at every build
 # instead of trusting whatever the base image happened to bundle.
 RUN apk upgrade --no-cache \
-    && npm install -g corepack@latest \
+    && npm install -g corepack@0.37.0 \
     && corepack enable \
     && apk add --no-cache libc6-compat postgresql16-client
 WORKDIR /app

@@ -24,6 +24,9 @@
 
 set -euo pipefail
 
+# The dump holds everything: readable by whoever runs this script, nobody else.
+umask 077
+
 KEEP=14
 QUIET=0
 while [ $# -gt 0 ]; do

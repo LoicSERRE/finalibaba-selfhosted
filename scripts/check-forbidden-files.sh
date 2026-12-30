@@ -1,5 +1,5 @@
 #!/bin/sh
-# Refuses database dumps, backups and personal data exports in a commit: this
+# Refuses database dumps, backups, personal data exports and key files in a commit: this
 # repository is public. Migrations and their rollbacks are the only SQL that
 # belongs here. Used by .githooks/pre-commit and by CI.
 #
@@ -11,16 +11,21 @@ set -eu
 forbidden() {
   case "$1" in
     prisma/migrations/*.sql | prisma/rollback/*.sql | backups/.gitkeep) return 1 ;;
+    .env.example | .env.*.example) return 1 ;;
     dataset/* | */dataset/* | backups/*) return 0 ;;
     *.sql | *.sql.gz* | *.dump | *.backup | *.enc | *finalibaba-backup*) return 0 ;;
+    .env | .env.* | */.env | */.env.* | *.pem | *.key | *.p12 | *.pfx) return 0 ;;
+    *.csv | *.xlsx | *.ofx | *.qif) return 0 ;;
   esac
   return 1
 }
 
 list() {
   case "${1:-}" in
-    --staged) git diff --cached --name-only --diff-filter=ACMR ;;
-    --tracked) git ls-files ;;
+    # quotepath=off: an accented name otherwise comes out quoted and escaped,
+    # and "relev\303\251.sql" ends with a quote, not with .sql.
+    --staged) git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR ;;
+    --tracked) git -c core.quotepath=off ls-files ;;
     *) printf '%s\n' "$@" ;;
   esac
 }
