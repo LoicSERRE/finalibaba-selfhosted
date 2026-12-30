@@ -586,18 +586,17 @@ jobs:
           tags: finalibaba-app:pr-validate
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Informational only here (exit-code: 0) - a pre-existing base-image
-      # CVE unrelated to this PR shouldn't block merge, and the real gate is
-      # trivy-scan above on release. The point of running it at all on a PR
-      # is to catch a broken action reference (exactly what slipped through
-      # to v1.4.4 - aquasecurity/trivy-action pinned to a tag that doesn't
-      # exist) before it ever reaches a release, not to enforce CVE policy.
+      # Red here means the next release will be refused by trivy-scan above. It
+      # used to be informational, so nobody read it: v2.12.0, v2.21.2 and
+      # v2.26.0 were tagged, and a tag is final, before anyone knew. This job is
+      # not a required check: a base-image CVE unrelated to a PR shows up without
+      # blocking its merge.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: finalibaba-app:pr-validate
           format: table
           severity: CRITICAL,HIGH
-          exit-code: 0
+          exit-code: 1
 
   validate-docker-sync:
     name: Validate sync image builds (PR)

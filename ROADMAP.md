@@ -1,6 +1,6 @@
 # Roadmap - Finalibaba Self-Hosted
 
-Current release: **v2.26.0**
+Current release: **v2.26.1**
 
 [SemVer](https://semver.org): `vX.Y` adds features, `vX.Y.Z` fixes. v2.0 was the one breaking change (multi-user).
 
@@ -34,6 +34,10 @@ Demand-driven, not scheduled. Each needs a real user asking, or a materially big
 - **Study what the remaining deferred cleanups would actually buy.** Each was skipped for a stated reason, and the reasons are worth re-testing rather than inheriting: mocking Prisma across `lib/actions/*` (23 files) to lift coverage, driving the lizard warning count down, and testing the thin wrappers. The common objection is that each optimises a metric rather than the code. What is missing is a measurement of the other side: what maintainability, speed or clarity would genuinely improve if they were done. (The harness objection that covered two more of these was measured in v2.10.5 and did not survive.)
 
 ---
+
+## v2.26.1 - The v2.26 release, with its images
+
+- **v2.26.0 published its images but never deployed.** Trivy failed the app image on two HIGH `tar` advisories (CVE-2026-162048, CVE-2026-162092), published the day before, in the pnpm 11.29.1 that corepack caches in the image - v2.12.0's shape again. pnpm 11.29.2 bundles `tar` 8.2.3. The new `promote` job did its work: `latest` stayed on v2.25.1. The same scan now turns a pull request red instead of only printing. Same code as v2.26.0 otherwise.
 
 ## v2.26.0 - A wider security audit, and a projection from your own history
 
