@@ -210,7 +210,10 @@ describe("removeAccountCoOwner (H4 cleanup)", () => {
     // left behind would keep notifying user-b about a balance they can no
     // longer see anywhere.
     expect(alertRuleDeleteManyMock).toHaveBeenCalledWith({
-      where: { userId: "user-b", accountId: "acc-1" },
+      where: {
+        userId: "user-b",
+        OR: [{ accountId: { in: ["acc-1"] } }, { holding: { accountId: { in: ["acc-1"] } } }],
+      },
     });
     expect(goalDeleteManyMock).toHaveBeenCalledWith({
       where: { userId: "user-b", accountId: "acc-1" },

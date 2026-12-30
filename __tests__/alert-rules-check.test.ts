@@ -37,6 +37,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 vi.mock("@/lib/services/notifications", () => ({ dispatchAlert: dispatchMock }));
+vi.mock("@/lib/auth-context", () => ({ writableAccountIds: async () => ["acc-1", "acc-2", "acc-company"] }));
 
 import { checkCustomAlertRules } from "@/lib/services/alerts/custom-rules";
 
@@ -73,6 +74,23 @@ beforeEach(() => {
   txAggregateMock.mockReset().mockResolvedValue({ _count: 0, _max: { createdAt: null }, _sum: { amountCents: BigInt(0) } });
   splitAggregateMock.mockReset().mockResolvedValue({ _sum: { amountCents: BigInt(0) } });
   holdingFindManyMock.mockReset().mockResolvedValue([]);
+});
+
+describe("which rules are read at all", () => {
+  // A rule reads its target: one left on an account or a holding the user has
+  // lost since would keep quoting it in their notifications.
+  it("only those whose account AND holding the user can still reach", async () => {
+    await checkCustomAlertRules(SETTINGS, ["acc-1"]);
+    const reachable = { in: ["acc-1", "acc-2", "acc-company"] };
+    expect(findManyMock.mock.calls[0][0].where).toEqual({
+      userId: "user-a",
+      active: true,
+      AND: [
+        { OR: [{ accountId: null }, { accountId: reachable }] },
+        { OR: [{ holdingId: null }, { holding: { accountId: reachable } }] },
+      ],
+    });
+  });
 });
 
 describe("the first check only establishes a baseline", () => {

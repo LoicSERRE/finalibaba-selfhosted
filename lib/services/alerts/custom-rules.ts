@@ -4,6 +4,7 @@
  * out of app/api/alerts/check/route.ts at v2.10.3. See that route for the four
  * built-in triggers these run alongside. Text moved, nothing else.
  */
+import { writableAccountIds } from "@/lib/auth-context";
 import { prisma } from "@/lib/db/prisma";
 import type { UserSettingsModel } from "@/app/generated/prisma/models";
 import {
@@ -25,13 +26,14 @@ import { amountMagnitudeRanges, type AmountRange } from "@/lib/domain/transactio
 import { baseSymbol } from "@/lib/utils/base-currency";
 import { localeToIntl } from "@/lib/utils/format";
 import { computePortfolio } from "@/lib/services/net-worth";
-import { ALERT_RULE_INCLUDE, type AlertRuleWithTargets } from "@/lib/services/alerts/rule-query";
+import { ALERT_RULE_INCLUDE, reachableRulesWhere, type AlertRuleWithTargets } from "@/lib/services/alerts/rule-query";
 import { PORTFOLIO_CHECKERS, type RuleContext } from "@/lib/services/alerts/portfolio-rules";
 
 type CustomAlertRule = AlertRuleWithTargets;
 
-function findActiveAlertRules(userId: string) {
-  return prisma.alertRule.findMany({ where: { userId, active: true }, include: ALERT_RULE_INCLUDE });
+async function findActiveAlertRules(userId: string) {
+  const where = { ...reachableRulesWhere(userId, await writableAccountIds(userId)), active: true };
+  return prisma.alertRule.findMany({ where, include: ALERT_RULE_INCLUDE });
 }
 
 // Message text differs between ACCOUNT_BALANCE and ACCOUNT_OVERDRAFT, kept

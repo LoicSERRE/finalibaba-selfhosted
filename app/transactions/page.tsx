@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db/prisma";
+import { viewedCategoryWhere } from "@/lib/domain/viewed-categories";
 import { getViewContext } from "@/lib/auth-context";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
@@ -47,7 +48,7 @@ export default async function TransactionsPage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    prisma.category.findMany({ where: { userId: ownerId }, orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
+    prisma.category.findMany({ where: viewedCategoryWhere({ ownerId, accountIds, readOnly }), orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
     prisma.transaction.count({ where }),
     prisma.transaction.findMany({
       where,

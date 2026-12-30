@@ -55,6 +55,14 @@ const {
   isAuthEnabledMock: vi.fn(() => true),
 }));
 
+// Attempts are counted in the database; its own tests are in rate-limit.test.ts.
+const limiter = vi.hoisted(() => ({ consume: vi.fn(async () => true), clear: vi.fn(async () => {}) }));
+vi.mock("@/lib/services/rate-limit", () => ({
+  consumeAttempt: limiter.consume,
+  clearAttempts: limiter.clear,
+  LOGIN_MAX_ATTEMPTS: 5,
+}));
+
 const companyCountMock = vi.hoisted(() => vi.fn(async () => 0));
 
 vi.mock("@/lib/db/prisma", () => ({
@@ -228,6 +236,7 @@ describe("acceptInvitation", () => {
     runTransaction();
     invitationFindUniqueMock.mockResolvedValue({
       id: "inv-1",
+      usedAt: null,
       expiresAt: new Date(Date.now() + 60_000),
     });
     // The conditional consume wins the row (count 1) before the user is made.
@@ -249,7 +258,7 @@ describe("acceptInvitation", () => {
 
   it("aborts without creating a user when the token was already consumed by a concurrent redemption", async () => {
     runTransaction();
-    invitationFindUniqueMock.mockResolvedValue({ id: "inv-1", expiresAt: new Date(Date.now() + 60_000) });
+    invitationFindUniqueMock.mockResolvedValue({ id: "inv-1", usedAt: null, expiresAt: new Date(Date.now() + 60_000) });
     // The other racer got there first: the conditional update matches 0 rows.
     invitationUpdateManyMock.mockResolvedValue({ count: 0 });
 
@@ -272,6 +281,16 @@ describe("acceptInvitation", () => {
     expect(userCreateMock).not.toHaveBeenCalled();
   });
 
+  it("does no password hashing for a link that is not live", async () => {
+    const bcrypt = (await import("bcryptjs")).default;
+    const hash = vi.spyOn(bcrypt, "hash");
+    invitationFindUniqueMock.mockResolvedValue(null);
+    await expect(acceptInvitation("tok", form({ username: "bob", password: "longenough1" }))).rejects.toThrow("invalid_invitation");
+    expect(hash).not.toHaveBeenCalled();
+    expect(transactionMock).not.toHaveBeenCalled();
+    hash.mockRestore();
+  });
+
   it("validates the credentials before touching the invitation", async () => {
     await expect(acceptInvitation("tok", form({ username: "b", password: "x" }))).rejects.toThrow();
     expect(transactionMock).not.toHaveBeenCalled();
@@ -287,6 +306,16 @@ describe("isInvitationValid", () => {
   ])("%s -> %s", async (_label, row, expected) => {
     invitationFindUniqueMock.mockResolvedValue(row);
     await expect(isInvitationValid("tok")).resolves.toBe(expected);
+  });
+});
+
+describe("isInvitationValid, from an anonymous caller", () => {
+  it("writes nothing keyed on what they sent, and refuses a value that is not a token", async () => {
+    invitationFindUniqueMock.mockResolvedValue(null);
+    limiter.consume.mockClear();
+    await expect(isInvitationValid("anything")).resolves.toBe(false);
+    await expect(isInvitationValid({ not: "x" } as unknown as string)).resolves.toBe(false);
+    expect(limiter.consume).not.toHaveBeenCalled();
   });
 });
 
@@ -378,6 +407,18 @@ describe("changeOwnPassword", () => {
     const data = userUpdateMock.mock.calls[0][0].data;
     expect(data.passwordHash).not.toBe("longenough1");
     expect(await bcrypt.compare("longenough1", data.passwordHash)).toBe(true);
+  });
+
+  it("limits guesses at the current password like a login, right one included", async () => {
+    const bcrypt = (await import("bcryptjs")).default;
+    userFindUniqueOrThrowMock.mockResolvedValue({ username: "owner", passwordHash: await bcrypt.hash("realpass", 4) });
+    limiter.consume.mockResolvedValueOnce(false);
+
+    await expect(
+      changeOwnPassword(form({ currentPassword: "realpass", newPassword: "longenough1" })),
+    ).resolves.toEqual({ ok: false, error: "too_many_attempts" });
+    expect(limiter.consume).toHaveBeenCalledWith(`password|${ADMIN.id}`, 5);
+    expect(userUpdateMock).not.toHaveBeenCalled();
   });
 
   it("lets a user still on the env password set their first DB one", async () => {

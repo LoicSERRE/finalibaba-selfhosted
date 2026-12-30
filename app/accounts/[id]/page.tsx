@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db/prisma";
+import { viewedCategoryWhere } from "@/lib/domain/viewed-categories";
 import { companyAccountAccess, getViewContext, isAuthEnabled } from "@/lib/auth-context";
 import { listTags } from "@/lib/services/transaction-tags";
 import { localeToIntl } from "@/lib/utils/format";
@@ -89,7 +90,7 @@ export default async function AccountDetailPage({
         },
       },
     }),
-    prisma.category.findMany({ where: { userId: ownerId }, orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
+    prisma.category.findMany({ where: viewedCategoryWhere({ ownerId, accountIds, readOnly }), orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
   ]);
 
   if (!account) notFound();

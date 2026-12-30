@@ -172,9 +172,8 @@ export async function getSyncStatus() {
  * state where a portfolio updates by itself, and a portfolio sitting still
  * otherwise looks identical whether real-time is working, off, or reconnecting.
  *
- * No ownership check: it reports PROCESS state, names no account or balance,
- * and every id in it came from the caller. Degrades to null rather than
- * throwing - the sync service is optional and absent in local dev.
+ * Degrades to null rather than throwing - the sync service is optional and
+ * absent in local dev.
  */
 export type RealtimeStatus = {
   enabled: boolean;
@@ -183,14 +182,22 @@ export type RealtimeStatus = {
 };
 
 export async function getRealtimeStatus(): Promise<RealtimeStatus | null> {
-  // Requires a session: this returns every institution's listener state,
-  // including the ids of other users' Trade Republic connections, so it must
-  // not be reachable unauthenticated.
-  await getViewer();
+  const viewer = await getViewer();
   try {
     const res = await fetchSync("/realtime/status", undefined, REALTIME_STATUS_TIMEOUT_MS);
     if (!res.ok) return null;
-    return (await res.json()) as RealtimeStatus;
+    const status = (await res.json()) as RealtimeStatus;
+    // The service answers for the whole instance; each user only gets their
+    // own connections, and the env-configured one is the owner's.
+    const own = await prisma.institution.findMany({
+      where: { userId: viewer.id, id: { in: Object.keys(status.institutions ?? {}) } },
+      select: { id: true },
+    });
+    return {
+      enabled: status.enabled,
+      env: viewer.id === OWNER_USER_ID ? status.env : "",
+      institutions: Object.fromEntries(own.map(({ id }) => [id, status.institutions[id]])),
+    };
   } catch {
     return null;
   }

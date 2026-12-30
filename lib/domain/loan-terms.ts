@@ -29,6 +29,20 @@ export type LoanTermsError =
   | "invalid_insurance"
   | "invalid_date";
 
+const ERROR_KEYS: Record<string, string> = {
+  invalid_amount: "errorAmount",
+  invalid_rate: "errorRate",
+  invalid_duration: "errorDuration",
+  invalid_deferral: "errorDeferral",
+  invalid_insurance: "errorInsurance",
+  invalid_date: "errorDate",
+};
+
+/** The `loanTerms` message for a refused loan, in both the add and the edit dialog. */
+export function loanTermsErrorKey(error: string): string {
+  return ERROR_KEYS[error] ?? "errorUnexpected";
+}
+
 type FieldInput = string | null;
 type Field = FieldInput | undefined;
 type Parsed<T> = { ok: true; value: T | null } | { ok: false };

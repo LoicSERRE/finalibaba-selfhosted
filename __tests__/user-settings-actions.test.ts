@@ -23,7 +23,8 @@ vi.mock("@/lib/auth-context", () => ({
   getViewer: vi.fn(async () => ({ id: "user-owner", role: "ADMIN", isMonoMode: true })),
 }));
 
-import { updateFinancialProfile, updateProjectionSettings, updateTaxSettings } from "@/lib/actions/user-settings";
+import { UserSettingsScalarFieldEnum } from "@/app/generated/prisma/internal/prismaNamespaceBrowser";
+import { getUserSettings, updateFinancialProfile, updateProjectionSettings, updateTaxSettings } from "@/lib/actions/user-settings";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -152,5 +153,19 @@ describe("getUserSettings", () => {
     const result = await getUserSettings();
     expect(result.hasSmtpPassword).toBe(false);
     expect(result.hasNtfyAuthToken).toBe(false);
+  });
+});
+
+// Whatever this returns reaches the browser. Checked against the schema's own
+// column list, so a secret added later fails here until it is left out.
+describe("getUserSettings", () => {
+  it("returns no column that holds a secret", async () => {
+    const columns = Object.keys(UserSettingsScalarFieldEnum);
+    upsertMock.mockResolvedValue(Object.fromEntries(columns.map((c) => [c, "value"])));
+
+    const returned = Object.keys(await getUserSettings());
+    const secret = /secret|password|token|vapid|backupcodes|challenge|privatekey/i;
+    expect(columns.filter((c) => secret.test(c)).length).toBeGreaterThan(5);
+    expect(returned.filter((c) => secret.test(c))).toEqual(["hasSmtpPassword", "hasNtfyAuthToken"]);
   });
 });

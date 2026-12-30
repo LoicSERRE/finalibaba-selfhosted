@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { updateLoanTerms } from "@/lib/actions/loans";
-import type { LoanTermsValues } from "@/lib/domain/loan-terms";
+import { loanTermsErrorKey, type LoanTermsValues } from "@/lib/domain/loan-terms";
 
 // Per-field readonly: a Readonly<{...}> props type hides the component from
 // lizard (scripts/lizard-blind-spots.py).
@@ -16,15 +16,6 @@ type Props = {
   readonly values: LoanTermsValues;
   /** The bank reports this loan: the intro says what stays the bank's. */
   readonly bankReported: boolean;
-};
-
-const ERROR_KEY: Record<string, string> = {
-  invalid_amount: "errorAmount",
-  invalid_rate: "errorRate",
-  invalid_duration: "errorDuration",
-  invalid_deferral: "errorDeferral",
-  invalid_insurance: "errorInsurance",
-  invalid_date: "errorDate",
 };
 
 /**
@@ -46,7 +37,7 @@ export function EditLoanTermsDialog({ accountId, values, bankReported }: Props) 
     startTransition(async () => {
       const result = await updateLoanTerms(accountId, formData);
       if (!result.ok) {
-        setError(t(ERROR_KEY[result.error] ?? "errorUnexpected"));
+        setError(t(loanTermsErrorKey(result.error)));
         return;
       }
       setOpen(false);

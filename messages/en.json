@@ -1446,6 +1446,7 @@
       "roleAdmin": "admin",
       "roleMember": "member",
       "errorWrongPassword": "Current password is incorrect.",
+      "errorTooManyAttempts": "Too many attempts. Try again in about 15 minutes.",
       "errorUsernameRequired": "Choose a username.",
       "errorAuthDisabled": "Authentication is disabled on this instance.",
       "errorUnexpected": "Something unexpected went wrong. Check your connection and try again."

@@ -12,6 +12,7 @@ import {
   getViewer,
   VIEWING_PORTFOLIO_COOKIE,
 } from "@/lib/auth-context";
+import { rulesOnAccountsWhere } from "@/lib/services/alerts/rule-query";
 import { assertId, assertOptionalId } from "@/lib/domain/action-input";
 import { normalizeUsername } from "@/lib/domain/users";
 import {
@@ -502,7 +503,7 @@ export async function transferCompanyManagement(
       await tx.company.update({ where: { id: companyId }, data: { managerUserId: nextUserId } });
       await tx.institution.updateMany({ where: { companyId }, data: { userId: nextUserId } });
       await tx.account.updateMany({ where: { companyId }, data: { userId: nextUserId } });
-      await tx.alertRule.deleteMany({ where: { userId: viewer.id, accountId: { in: accountIds } } });
+      await tx.alertRule.deleteMany({ where: rulesOnAccountsWhere(viewer.id, accountIds) });
       await tx.goal.deleteMany({ where: { userId: viewer.id, accountId: { in: accountIds } } });
       // Their transactions keep their categories, as the new manager's own.
       await moveCompanyCategories(tx, accountIds, viewer.id, nextUserId);

@@ -1189,7 +1189,7 @@ model UserSettings {
   // VESTIGIAL as of v2.0 - TOTP moved to User (per-user 2FA). Kept, not
   // dropped, per this repo's non-destructive-migration convention; the v2
   // migration copies these values onto the owner's User row. No longer read
-  // or written anywhere in app code.
+  // or written anywhere in app code, and emptied in v2.26.
   totpSecret                  String?
   totpEnabled                 Boolean  @default(false)
   totpBackupCodes             String[] @default([])

@@ -1446,6 +1446,7 @@
       "roleAdmin": "administrateur",
       "roleMember": "membre",
       "errorWrongPassword": "Mot de passe actuel incorrect.",
+      "errorTooManyAttempts": "Trop de tentatives. Réessaie dans un quart d'heure.",
       "errorUsernameRequired": "Choisis un identifiant.",
       "errorAuthDisabled": "L'authentification est désactivée sur cette instance.",
       "errorUnexpected": "Une erreur inattendue s'est produite. Vérifie ta connexion puis réessaie."

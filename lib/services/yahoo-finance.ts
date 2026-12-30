@@ -14,7 +14,7 @@ import { fetchExternal } from "@/lib/services/external-fetch";
 export async function fetchYFDividendForSymbol(symbol: string): Promise<YFDividendInfo> { // NOSONAR
   try {
     const res = await fetchExternal(
-      `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=3mo&range=2y&events=div`,
+      `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=3mo&range=2y&events=div`,
       {
         headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
         next: { revalidate: 3600 },
@@ -88,7 +88,7 @@ export async function fetchYFPriceHistory(symbol: string): Promise<PricePoint[]>
       // Ten years covers any balance history this app has recorded; a
       // window that starts earlier gets no index figure rather than a
       // wrong one (simulateIndex).
-      `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=10y`,
+      `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=10y`,
       {
         headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
         next: { revalidate: 3600 },

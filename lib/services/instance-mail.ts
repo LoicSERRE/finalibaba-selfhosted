@@ -18,6 +18,8 @@ import { decryptSecret } from "@/lib/domain/crypto-at-rest";
  */
 export type SmtpTransport = {
   host: string;
+  /** The name to expect on the certificate when `host` is an address. */
+  servername?: string;
   port: number;
   user: string | null;
   password: string | null;

@@ -45,16 +45,17 @@ vi.mock("@/lib/db/prisma", () => ({
     // a restart. Backed by a plain Map here: these tests are about authorize()
     // deferring to the limiter, not about the limiter, which has its own file.
     rateLimit: {
-      findUnique: async ({ where }: { where: { key: string } }) =>
-        rateRows.get(where.key) ?? null,
-      upsert: async ({ where, create }: { where: { key: string }; create: unknown }) => {
-        rateRows.set(where.key, { ...(create as { count: number; resetAt: Date }) });
-        return create;
-      },
-      update: async ({ where }: { where: { key: string } }) => {
-        const row = rateRows.get(where.key)!;
+      updateMany: async ({ where }: { where: { key: string; count?: { lt: number } } }) => {
+        const row = rateRows.get(where.key);
+        // Every window here is open: only the counting call can match a row.
+        if (!row || !where.count || row.count >= where.count.lt) return { count: 0 };
         row.count += 1;
-        return row;
+        return { count: 1 };
+      },
+      createMany: async ({ data }: { data: { key: string; count: number; resetAt: Date }[] }) => {
+        if (rateRows.has(data[0].key)) return { count: 0 };
+        rateRows.set(data[0].key, { ...data[0] });
+        return { count: 1 };
       },
       deleteMany: async ({ where }: { where: { key?: string } }) => {
         if (where.key) rateRows.delete(where.key);
@@ -211,6 +212,35 @@ describe("authOptions credentials provider - authorize()", () => {
       reqWithIp(ip)
     );
     expect(result).toBeNull();
+  });
+});
+
+describe("the attempt counter follows the account, not the spelling", () => {
+  it("counts every spelling of one username together", async () => {
+    findUniqueMock.mockResolvedValue(null);
+    const ip = nextIp();
+    for (const username of ["alice", "Alice", " ALICE ", "ａlice", "aLiCe"]) {
+      await provider.authorize({ username, password: "wrong" }, reqWithIp(ip));
+    }
+    findUniqueMock.mockClear();
+    await provider.authorize({ username: "alicE", password: "wrong" }, reqWithIp(ip));
+    // Refused before the account is even looked up.
+    expect(findUniqueMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the session token", () => {
+  type Jwt = (args: { token: Record<string, unknown>; user?: unknown }) => Promise<Record<string, unknown>>;
+  const jwt = authOptions.callbacks!.jwt as unknown as Jwt;
+
+  it("never becomes the owner's, nor freshly issued, for lack of a field", async () => {
+    await expect(jwt({ token: { sub: "x" } })).resolves.toEqual({ sub: "x" });
+  });
+
+  it("is stamped once, at sign-in", async () => {
+    const signedIn = await jwt({ token: {}, user: { id: "u1", role: "MEMBER" } });
+    expect(signedIn).toMatchObject({ userId: "u1", role: "MEMBER", issuedAt: expect.any(Number) });
+    await expect(jwt({ token: { ...signedIn, issuedAt: 5 } })).resolves.toMatchObject({ issuedAt: 5 });
   });
 });
 

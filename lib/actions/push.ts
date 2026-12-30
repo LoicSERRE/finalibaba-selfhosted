@@ -1,6 +1,7 @@
 "use server";
 
-import { assertId } from "@/lib/domain/action-input";
+import { assertId, InvalidActionInputError } from "@/lib/domain/action-input";
+import { isPublicHttpsUrl } from "@/lib/services/public-host";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getOrCreateVapidKeys } from "@/lib/services/notifications";
@@ -36,12 +37,16 @@ export async function subscribeToPush(
   deviceLabel: string | null
 ) {
   const viewer = await getViewer();
+  // The server later posts to this address: only ever a push service on the
+  // internet, never something on the instance's own network.
+  const { endpoint, keys } = subscriptionJSON;
+  if (!isPublicHttpsUrl(endpoint)) throw new InvalidActionInputError();
   await prisma.pushSubscription.upsert({
-    where: { endpoint: subscriptionJSON.endpoint },
+    where: { endpoint },
     create: {
-      endpoint: subscriptionJSON.endpoint,
-      p256dh: subscriptionJSON.keys.p256dh,
-      auth: subscriptionJSON.keys.auth,
+      endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
       deviceLabel: deviceLabel?.trim() || null,
       userId: viewer.id,
     },
@@ -49,8 +54,8 @@ export async function subscribeToPush(
     // someone else logs into this device and subscribes, the row must follow
     // the person now using it rather than keep pushing to the previous user.
     update: {
-      p256dh: subscriptionJSON.keys.p256dh,
-      auth: subscriptionJSON.keys.auth,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
       userId: viewer.id,
     },
   });

@@ -18,32 +18,41 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 type Row = { key: string; count: number; resetAt: Date };
+type UpdateWhere = { key: string; resetAt: { gt?: Date; lte?: Date }; count?: { lt: number } };
+type UpdateData = { count: number | { increment: number }; resetAt?: Date };
 
 // vi.mock's factory is hoisted above every top-level statement, so the fake's
 // state has to be hoisted with it or the factory runs before it exists.
 const h = vi.hoisted(() => {
   const rows = new Map<string, { key: string; count: number; resetAt: Date }>();
   const state = { failEveryQuery: false };
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
   const guard = () => {
     if (state.failEveryQuery) throw new Error("database unreachable");
   };
   return {
     rows,
     state,
-    findUnique: async ({ where }: { where: { key: string } }) => {
+    // A row write is atomic in PostgreSQL, and takes a moment: the pause lets
+    // parallel attempts interleave, the check and the write stay one step.
+    updateMany: async ({ where, data }: { where: UpdateWhere; data: UpdateData }) => {
       guard();
-      return rows.get(where.key) ?? null;
+      await pause();
+      const row = rows.get(where.key);
+      if (!row) return { count: 0 };
+      if (where.resetAt.gt && row.resetAt <= where.resetAt.gt) return { count: 0 };
+      if (where.resetAt.lte && row.resetAt > where.resetAt.lte) return { count: 0 };
+      if (where.count && row.count >= where.count.lt) return { count: 0 };
+      row.count = typeof data.count === "number" ? data.count : row.count + data.count.increment;
+      if (data.resetAt) row.resetAt = data.resetAt;
+      return { count: 1 };
     },
-    upsert: async ({ where, create }: { where: { key: string }; create: Row }) => {
+    createMany: async ({ data }: { data: Row[] }) => {
       guard();
-      rows.set(where.key, { ...create });
-      return create;
-    },
-    update: async ({ where }: { where: { key: string } }) => {
-      guard();
-      const row = rows.get(where.key)!;
-      row.count += 1;
-      return row;
+      await pause();
+      if (rows.has(data[0].key)) return { count: 0 };
+      rows.set(data[0].key, { ...data[0] });
+      return { count: 1 };
     },
     deleteMany: async ({ where }: { where: { key?: string; resetAt?: { lte: Date } } }) => {
       if (where.key) return { count: rows.delete(where.key) ? 1 : 0 };
@@ -63,9 +72,8 @@ const rows = h.rows;
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     rateLimit: {
-      findUnique: h.findUnique,
-      upsert: h.upsert,
-      update: h.update,
+      updateMany: h.updateMany,
+      createMany: h.createMany,
       deleteMany: h.deleteMany,
     },
   },
@@ -110,6 +118,25 @@ describe("counting attempts", () => {
 
     rows.get("k")!.resetAt = new Date(Date.now() - 1000);
     expect(await consumeAttempt("k", LOGIN_MAX_ATTEMPTS)).toBe(true);
+  });
+});
+
+describe("attempts sent in parallel", () => {
+  const passed = async (key: string, tries: number) =>
+    (await Promise.all(Array.from({ length: tries }, () => consumeAttempt(key, LOGIN_MAX_ATTEMPTS)))).filter(Boolean).length;
+
+  it("share one budget, on a fresh window", async () => {
+    expect(await passed("k", 40)).toBe(LOGIN_MAX_ATTEMPTS);
+  });
+
+  it("share one budget, on a window that has just closed", async () => {
+    rows.set("k", { key: "k", count: LOGIN_MAX_ATTEMPTS, resetAt: new Date(Date.now() - 1000) });
+    expect(await passed("k", 40)).toBe(LOGIN_MAX_ATTEMPTS);
+  });
+
+  it("share what is left of an open one", async () => {
+    await consumeAttempt("k", LOGIN_MAX_ATTEMPTS);
+    expect(await passed("k", 40)).toBe(LOGIN_MAX_ATTEMPTS - 1);
   });
 });
 

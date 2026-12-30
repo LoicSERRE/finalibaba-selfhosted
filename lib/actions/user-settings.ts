@@ -20,7 +20,17 @@ import { getViewer } from "@/lib/auth-context";
  * its plaintext (audited chain). The form now shows "configured / leave blank
  * to keep" from the booleans and never round-trips the secret.
  */
-const SECRET_SETTINGS_COLUMNS = ["smtpPassword", "ntfyAuthToken", "vapidPrivateKey", "vapidPublicKey"] as const;
+const SECRET_SETTINGS_COLUMNS = [
+  "smtpPassword",
+  "ntfyAuthToken",
+  "vapidPrivateKey",
+  "vapidPublicKey",
+  // Vestigial since v2.0 (they moved to User) and emptied since v2.26, but
+  // still columns of the row this returns.
+  "totpSecret",
+  "totpBackupCodes",
+  "appLockChallenge",
+] as const;
 
 export async function getUserSettings() {
   const viewer = await getViewer();

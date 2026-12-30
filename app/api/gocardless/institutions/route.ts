@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchInstitutions } from "@/lib/services/gocardless";
+import { getViewer } from "@/lib/auth-context";
 
 export async function GET(req: NextRequest) {
+  // The middleware already asks for a session; a route never relies on it alone.
+  await getViewer();
   const country = req.nextUrl.searchParams.get("country") ?? "FR";
   const search = req.nextUrl.searchParams.get("search") ?? undefined;
 
