@@ -1,6 +1,6 @@
 # Roadmap - Finalibaba Self-Hosted
 
-Current release: **v2.26.1**
+Current release: **v2.26.2**
 
 [SemVer](https://semver.org): `vX.Y` adds features, `vX.Y.Z` fixes. v2.0 was the one breaking change (multi-user).
 
@@ -34,6 +34,10 @@ Demand-driven, not scheduled. Each needs a real user asking, or a materially big
 - **Study what the remaining deferred cleanups would actually buy.** Each was skipped for a stated reason, and the reasons are worth re-testing rather than inheriting: mocking Prisma across `lib/actions/*` (23 files) to lift coverage, driving the lizard warning count down, and testing the thin wrappers. The common objection is that each optimises a metric rather than the code. What is missing is a measurement of the other side: what maintainability, speed or clarity would genuinely improve if they were done. (The harness objection that covered two more of these was measured in v2.10.5 and did not survive.)
 
 ---
+
+## v2.26.2 - The v2.26 release, deployed
+
+- **v2.26.1 passed every scan and was installed nowhere.** Scanning both platforms had renamed the Trivy jobs, and deployments look `Trivy image scan (app)` and `(sync)` up by name. The names are back, arm64's scans are named apart, and a test pins them. Same code as v2.26.1 otherwise.
 
 ## v2.26.1 - The v2.26 release, with its images
 

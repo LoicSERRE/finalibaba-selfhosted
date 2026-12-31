@@ -33,7 +33,9 @@ jobs:
   # if a test fails - no release ever gets a digests.json, so none is deployed
   # without a green test run against that exact commit.
   test:
-    name: Unit tests
+    # Not "Unit tests": that is ci.yml's job, a required check on main, and this
+    # one reports the same name as skipped on every pull request.
+    name: Unit tests (release)
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
@@ -431,7 +433,10 @@ jobs:
   # headers (78 -> 52); what remains is unfixed Debian base packages and
   # pip's own vendored libraries, see dev-docs/platform.md.
   trivy-scan:
-    name: Trivy image scan (${{ matrix.image }}, ${{ matrix.platform }})
+    # Deployments look these jobs up by name and refuse a release without a
+    # successful "Trivy image scan (app)" and "Trivy image scan (sync)": those
+    # two names are an interface, pinned by __tests__/release-workflow.test.ts.
+    name: Trivy image scan (${{ matrix.image }}${{ matrix.platform == 'linux/arm64' && ', arm64' || '' }})
     if: github.event_name == 'release'
     needs: [merge-app, merge-sync]
     runs-on: ubuntu-latest
