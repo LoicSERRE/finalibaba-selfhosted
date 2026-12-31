@@ -13,7 +13,8 @@ export interface ProjectionHypothesesProps {
   vehicles: ProjectedVehicle[];
   hasCrypto: boolean;
   annualContributionCents: bigint | null;
-  investedSharePct: number;
+  /** Where the contributions go: chosen in Settings, or as today's savings. */
+  contributionSplit: { investedPct: number; chosen: boolean };
   /** The rate on projected gains (0-1), or null when no after-tax figure is shown. */
   effectiveTaxRate: number | null;
 }
@@ -32,7 +33,7 @@ export function ProjectionHypotheses(p: Readonly<ProjectionHypothesesProps>) {
   if (p.vehicles.length > 0) {
     lines.push({
       key: "vehicles",
-      text: carRates.length > 0 ? t("vehicles", { rates: carRates.map((r) => `${r} %`).join(", ") }) : t("vehiclesNoRate"),
+      text: carRates.length > 0 ? t("vehicles", { rates: carRates.map((rate) => t("vehicleRate", { rate })).join(", ") }) : t("vehiclesNoRate"),
     });
   }
   lines.push({ key: "fixed", text: t("fixed") });
@@ -50,10 +51,10 @@ export function ProjectionHypotheses(p: Readonly<ProjectionHypothesesProps>) {
           <li data-hypothesis="contribution">{t("noContribution")}</li>
         ) : (
           <li data-hypothesis="contribution" className="amount">
-            {t("contribution", {
+            {t(p.contributionSplit.chosen ? "contributionChosen" : "contribution", {
               amount: formatCurrency(p.annualContributionCents, 0),
-              investedPct: p.investedSharePct,
-              liquidPct: 100 - p.investedSharePct,
+              investedPct: p.contributionSplit.investedPct,
+              liquidPct: 100 - p.contributionSplit.investedPct,
             })}
           </li>
         )}

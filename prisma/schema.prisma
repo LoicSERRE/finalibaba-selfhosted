@@ -1186,6 +1186,9 @@ model UserSettings {
   // (lib/domain/projection.ts blendedReturnRate).
   projectionReferenceRate     Float    @default(0.07)
   projectionReferenceYears    Float    @default(10)
+  // The share of declared savings the projection puts in investments, 0-1,
+  // the rest going to savings accounts. NULL = split as today's holdings are.
+  projectionInvestedShare     Float?
   // VESTIGIAL as of v2.0 - TOTP moved to User (per-user 2FA). Kept, not
   // dropped, per this repo's non-destructive-migration convention; the v2
   // migration copies these values onto the owner's User row. No longer read

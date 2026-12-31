@@ -977,11 +977,14 @@
     },
     "projection": {
       "title": "Projection à long terme",
-      "subtitle": "Le taux central de la projection mélange ton rendement mesuré avec un rendement de référence.",
+      "subtitle": "Le taux central de la projection mélange ton rendement mesuré avec un rendement de référence. La part investie dit où vont tes versements.",
       "referenceRate": "Rendement de référence",
       "referenceRateHint": "Par an. Défaut : 7 %. Sans historique, c'est le taux retenu.",
       "referenceYears": "Poids de la référence",
       "referenceYearsHint": "Défaut : 10 ans. Au bout d'autant d'années d'historique, ton rendement et la référence comptent à parts égales.",
+      "investedShare": "Part de l'épargne versée en placements",
+      "investedShareHint": "De 0 à 100 %, le reste va sur les livrets. Vide : même répartition que tes placements et livrets actuels.",
+      "investedSharePlaceholder": "Comme aujourd'hui",
       "yearsUnit": "ans"
     },
     "taxProfile": {
@@ -1631,16 +1634,18 @@
     "hypotheses": {
       "title": "Hypothèses",
       "invested": "Placements (actions, ETF, épargne salariale) : {pessimistic, number} % par an (pessimiste), {central, number} % (central), {optimistic, number} % (optimiste), constants sur toute la durée.",
-      "savings": "Livrets : {rate} % par an.",
+      "savings": "Livrets : {rate, number} % par an.",
       "crypto": "Crypto : 0 %, conservée à sa valeur actuelle (aucun rendement projeté, aucun versement).",
       "vehicles": "Véhicules : décote annuelle de chaque véhicule ({rates}), un véhicule sans décote gardant sa valeur.",
+      "vehicleRate": "{rate, number} %",
       "vehiclesNoRate": "Véhicules : valeur actuelle conservée (aucune décote annuelle renseignée).",
       "fixed": "Comptes courants, immobilier et dettes : valeur actuelle conservée.",
-      "contribution": "Versements : {amount} par an (épargne mensuelle déclarée), répartis comme aujourd'hui : {investedPct} % en placements, {liquidPct} % en livrets.",
+      "contribution": "Versements : {amount} par an (épargne mensuelle déclarée), répartis comme aujourd'hui : {investedPct, number} % en placements, {liquidPct, number} % en livrets.",
+      "contributionChosen": "Versements : {amount} par an (épargne mensuelle déclarée), répartis selon ton réglage : {investedPct, number} % en placements, {liquidPct, number} % en livrets.",
       "noContribution": "Versements : aucun (pas d'épargne mensuelle déclarée), seule la croissance du patrimoine actuel est projetée.",
-      "nominal": "Euros courants : montants non corrigés de l'inflation ({rate} % par an).",
-      "realTerms": "Euros constants : inflation de {rate} % par an déduite.",
-      "tax": "Net d'impôt : taux moyen de {rate} % sur les plus-values projetées, moins l'impôt latent actuel.",
+      "nominal": "Euros courants : montants non corrigés de l'inflation ({rate, number} % par an).",
+      "realTerms": "Euros constants : inflation de {rate, number} % par an déduite.",
+      "tax": "Net d'impôt : taux moyen de {rate, number} % sur les plus-values projetées, moins l'impôt latent actuel.",
       "disclaimer": "Simulation à rendements constants, indicative : ce n'est ni une prévision ni un conseil."
     }
   },

@@ -46,6 +46,29 @@ export function projectNetWorth(params: {
   return points;
 }
 
+/** Today's savings accounts and investments, and the share of new savings the
+ *  user chose to invest (UserSettings.projectionInvestedShare). */
+export interface ContributionSplit {
+  liquidCurrentCents: number;
+  investedCurrentCents: number;
+  /** 0-1; null = never chosen. */
+  chosenInvestedShare: number | null;
+}
+
+/**
+ * The share of each contribution that goes to investments, 0-1. The app does
+ * not track where declared savings land, so without a choice "the same habit
+ * as today" is the grounded default rather than assuming it is all invested.
+ * With no savings account or investment yet (a portfolio that is only real
+ * estate) there is no habit either: savings accounts, rather than a guess.
+ */
+export function contributionInvestedShare(split: ContributionSplit): number {
+  const { liquidCurrentCents, investedCurrentCents, chosenInvestedShare } = split;
+  if (chosenInvestedShare !== null) return chosenInvestedShare;
+  const growingTotal = liquidCurrentCents + investedCurrentCents;
+  return growingTotal > 0 ? investedCurrentCents / growingTotal : 0;
+}
+
 // One blended rate over the ENTIRE net worth assumes cash in a current account
 // compounds like a PEA. This splits today's net worth and the future
 // contribution into two growing buckets - invested (the only one
@@ -53,14 +76,14 @@ export function projectNetWorth(params: {
 // offset for property and vehicles, frozen because this app models no
 // home-price appreciation anywhere and inventing one would be optimistic.
 //
-// The contribution splits in today's own liquid/invested proportion: the app
-// does not track where declared savings land, so "the same habit as today" is
-// the grounded default rather than assuming it all goes to the invested rate.
+// The contribution splits as contributionInvestedShare says.
 export function projectNetWorthSplit(params: {
   liquidCurrentCents: number;
   investedCurrentCents: number;
   fixedCurrentCents: number;
   annualContributionCents: number;
+  /** See ContributionSplit. */
+  chosenInvestedShare?: number | null;
   liquidReturnRate: number;
   investedReturnRate: number;
   horizonYears: number;
@@ -76,6 +99,7 @@ export function projectNetWorthSplit(params: {
     investedCurrentCents,
     fixedCurrentCents,
     annualContributionCents: C,
+    chosenInvestedShare = null,
     liquidReturnRate,
     investedReturnRate,
     horizonYears,
@@ -83,11 +107,7 @@ export function projectNetWorthSplit(params: {
     currentLatentTaxCents = 0,
   } = params;
 
-  const growingTotal = liquidCurrentCents + investedCurrentCents;
-  // No current liquid/invested balance at all (e.g. a fresh account that's
-  // only real estate) - put fresh savings in the liquid bucket rather than
-  // dividing by zero or guessing an invested share with no basis.
-  const investedShare = growingTotal > 0 ? investedCurrentCents / growingTotal : 0;
+  const investedShare = contributionInvestedShare({ liquidCurrentCents, investedCurrentCents, chosenInvestedShare });
   const investedContributionCents = C * investedShare;
   const liquidContributionCents = C - investedContributionCents;
 
@@ -145,6 +165,8 @@ export interface ScenarioParams {
   /** The rest of today's net worth, cars' values excluded, held constant. */
   fixedCurrentCents: number;
   annualContributionCents: number;
+  /** See ContributionSplit. */
+  chosenInvestedShare?: number | null;
   liquidReturnRate: number;
   investedReturnRates: ScenarioRates;
   horizonYears: number;
@@ -175,6 +197,7 @@ function projectScenario(p: ScenarioParams, investedReturnRate: number): Project
     investedCurrentCents: p.investedCurrentCents,
     fixedCurrentCents: p.fixedCurrentCents + p.cryptoCurrentCents,
     annualContributionCents: p.annualContributionCents,
+    chosenInvestedShare: p.chosenInvestedShare,
     liquidReturnRate: p.liquidReturnRate,
     investedReturnRate,
     horizonYears: p.horizonYears,

@@ -977,11 +977,14 @@
     },
     "projection": {
       "title": "Long-term projection",
-      "subtitle": "The projection's central rate blends your measured return with a reference return.",
+      "subtitle": "The projection's central rate blends your measured return with a reference return. The invested share says where your contributions go.",
       "referenceRate": "Reference return",
       "referenceRateHint": "A year. Default: 7%. Without any history, this is the rate used.",
       "referenceYears": "Weight of the reference",
       "referenceYearsHint": "Default: 10 years. After that many years of history, your return and the reference count equally.",
+      "investedShare": "Share of savings invested",
+      "investedShareHint": "From 0 to 100%, the rest goes to savings accounts. Empty: same split as your current investments and savings accounts.",
+      "investedSharePlaceholder": "As today",
       "yearsUnit": "years"
     },
     "taxProfile": {
@@ -1631,16 +1634,18 @@
     "hypotheses": {
       "title": "Assumptions",
       "invested": "Investments (shares, ETFs, company savings plans): {pessimistic, number}% a year (pessimistic), {central, number}% (central), {optimistic, number}% (optimistic), constant throughout.",
-      "savings": "Savings accounts: {rate}% a year.",
+      "savings": "Savings accounts: {rate, number}% a year.",
       "crypto": "Crypto: 0%, kept at today's value (no return projected, no contributions).",
       "vehicles": "Vehicles: each vehicle's yearly depreciation ({rates}); a vehicle without one keeps its value.",
+      "vehicleRate": "{rate, number}%",
       "vehiclesNoRate": "Vehicles: today's value kept (no yearly depreciation set).",
       "fixed": "Current accounts, property and debts: today's value kept.",
-      "contribution": "Contributions: {amount} a year (declared monthly savings), split as today: {investedPct}% investments, {liquidPct}% savings accounts.",
+      "contribution": "Contributions: {amount} a year (declared monthly savings), split as today: {investedPct, number}% investments, {liquidPct, number}% savings accounts.",
+      "contributionChosen": "Contributions: {amount} a year (declared monthly savings), split as you set it: {investedPct, number}% investments, {liquidPct, number}% savings accounts.",
       "noContribution": "Contributions: none (no declared monthly savings); only the growth of today's assets is projected.",
-      "nominal": "Current euros: amounts not adjusted for inflation ({rate}% a year).",
-      "realTerms": "Constant euros: {rate}% inflation a year taken off.",
-      "tax": "After tax: an average {rate}% on projected gains, less today's latent tax.",
+      "nominal": "Current euros: amounts not adjusted for inflation ({rate, number}% a year).",
+      "realTerms": "Constant euros: {rate, number}% inflation a year taken off.",
+      "tax": "After tax: an average {rate, number}% on projected gains, less today's latent tax.",
       "disclaimer": "A simulation at constant returns, for illustration: neither a forecast nor advice."
     }
   },

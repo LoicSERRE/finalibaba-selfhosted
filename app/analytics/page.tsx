@@ -271,6 +271,7 @@ export default async function AnalyticsPage() {
             cryptoCents={result.projectionInputs.cryptoCents}
             vehicles={result.projectionInputs.vehicles}
             annualContributionCents={result.hasDeclaredSavings ? result.monthlySavedCents * BigInt(12) : null}
+            chosenInvestedShare={settings.projectionInvestedShare}
             defaultLiquidReturnPct={
               result.weightedSavingsRatePct !== null ? Math.max(0, Math.round(result.weightedSavingsRatePct * 1000) / 10) : 1.5
             }

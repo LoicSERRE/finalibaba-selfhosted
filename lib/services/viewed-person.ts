@@ -17,6 +17,7 @@ export const UNCONFIGURED_SETTINGS = {
   taxRateCrypto: FR_PFU_TOTAL_RATE,
   projectionReferenceRate: DEFAULT_RETURN_REFERENCE.referenceRate,
   projectionReferenceYears: DEFAULT_RETURN_REFERENCE.referenceYears,
+  projectionInvestedShare: null,
 } as const;
 
 type View = Pick<ViewContext, "ownerId" | "readOnly" | "companyId">;
