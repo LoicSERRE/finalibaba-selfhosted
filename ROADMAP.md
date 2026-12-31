@@ -1,6 +1,6 @@
 # Roadmap - Finalibaba Self-Hosted
 
-Current release: **v2.26.2**
+Current release: **v2.27.0**
 
 [SemVer](https://semver.org): `vX.Y` adds features, `vX.Y.Z` fixes. v2.0 was the one breaking change (multi-user).
 
@@ -29,11 +29,18 @@ Demand-driven, not scheduled. Each needs a real user asking, or a materially big
 - **`scripts/` is not linted, and CI now executes code from it.** `ci.yml` runs `ruff check sync/` only, so `scripts/lizard-blind-spots.py` - which `quality.yml` runs on every push - is unlinted. Extending it means fixing two pre-existing findings in `audit-bank-modules.py` first (ISC004, BLE001), both cosmetic.
 - **`/invite/<bogus>` and `/shared/<bogus>` answer 200, not 404.** The right page renders (uniform not-found, no signal about which reason), so this is a status-code correctness point rather than a user-visible one, and both routes are already `robots: noindex`.
 - **Convert the remaining Server Actions to `ActionResult`.** v2.12 converted the Security tab's session controls and the password form and documented the pattern in `components/settings/session-controls.tsx`; about sixty sites in `lib/actions/*` still throw, which production turns into an opaque digest. Convert per domain as each is touched, most-used forms first.
+- **Decimal separators outside the projection.** v2.27 made the projection's assumptions follow the language; a few other texts still print "18.6 %" in French (CAGR tooltip, company shares, dated savings rates, tax profile, allocation alert labels). Same fix: `{x, number}` in the message, a number rather than a string from the caller.
 - **Give every Settings section an `id`.** The v2.12 tab check asserts on section ids rather than translated headings, and only the sections v2.12 moved or edited carry one - the Sharing and Notifications tabs have none, so their isolation is checked by panel, not per section.
 - **`braces` GHSA-vfj7-8cjw-p6xm** names 3.0.4 as the fix, which has never been published (3.0.3 is the latest). Lint-time only and outside the `--prod` gate; add the override the day 3.0.4 exists.
 - **Study what the remaining deferred cleanups would actually buy.** Each was skipped for a stated reason, and the reasons are worth re-testing rather than inheriting: mocking Prisma across `lib/actions/*` (23 files) to lift coverage, driving the lizard warning count down, and testing the thin wrappers. The common objection is that each optimises a metric rather than the code. What is missing is a measurement of the other side: what maintainability, speed or clarity would genuinely improve if they were done. (The harness objection that covered two more of these was measured in v2.10.5 and did not survive.)
 
 ---
+
+## v2.27.0 - Where the projection puts your savings
+
+- **Share of savings invested** (Settings → Profile): how much of the declared savings the long-term projection puts in investments, the rest going to savings accounts. Left empty, contributions are still split as today's holdings are; the assumptions say which applies.
+- The projection's assumptions follow the language's decimal separator, and the chart's legend no longer overlaps the axis's top label.
+- **Pre-tag audit**: every scanner at zero, lizard 22 / 56, JS coverage 84.39%, app image scanned before the tag.
 
 ## v2.26.2 - The v2.26 release, deployed
 
