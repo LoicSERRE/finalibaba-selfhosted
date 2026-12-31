@@ -3,6 +3,7 @@ import { timeWeightedReturn, type TwrResult } from "@/lib/domain/investment-retu
 import {
   annualizedTwr,
   blendedReturnRate,
+  contributionInvestedShare,
   projectNetWorth,
   projectNetWorthSplit,
   projectScenarios,
@@ -280,6 +281,22 @@ describe("projectNetWorthSplit", () => {
 
 // v2.26: three scenarios on the invested return, crypto and cars apart, and
 // a choice between current and constant euros. Fictional figures throughout.
+// 2 500 in savings accounts and 7 500 invested today: a habit of 75 %.
+describe("contributionInvestedShare", () => {
+  const TODAY = { liquidCurrentCents: 2_500_00, investedCurrentCents: 7_500_00 };
+
+  it("follows today's split until the user chooses", () => {
+    expect(contributionInvestedShare({ ...TODAY, chosenInvestedShare: null })).toBe(0.75);
+    expect(contributionInvestedShare({ liquidCurrentCents: 0, investedCurrentCents: 0, chosenInvestedShare: null })).toBe(0);
+  });
+
+  it("is the user's choice, 0 included, even with nothing saved yet", () => {
+    expect(contributionInvestedShare({ ...TODAY, chosenInvestedShare: 0 })).toBe(0);
+    expect(contributionInvestedShare({ ...TODAY, chosenInvestedShare: 1 })).toBe(1);
+    expect(contributionInvestedShare({ liquidCurrentCents: 0, investedCurrentCents: 0, chosenInvestedShare: 0.6 })).toBeCloseTo(0.6, 10);
+  });
+});
+
 describe("projectScenarios", () => {
   const BASE: ScenarioParams = {
     liquidCurrentCents: 0,
@@ -330,6 +347,23 @@ describe("projectScenarios", () => {
     expect(real.central[0].netWorthCents).toBe(100_000_00);
     expect(real.central[10].netWorthCents).toBe(Math.round((100_000_00 * 1.07 ** 10) / 1.02 ** 10));
     expect(real.central[10].netWorthCents).toBeLessThan(nominal.central[10].netWorthCents);
+  });
+
+  it("sends the contributions where the user chose, today's balances untouched (hand-computed)", () => {
+    // 1 000 a year for two years, 80 % at 10 % and 20 % at 0 %.
+    const s = projectScenarios({
+      ...BASE,
+      horizonYears: 2,
+      liquidCurrentCents: 10_000_00,
+      investedCurrentCents: 10_000_00,
+      annualContributionCents: 1_000_00,
+      chosenInvestedShare: 0.8,
+      investedReturnRates: { pessimistic: 0, central: 0.1, optimistic: 0.1 },
+    });
+    // Invested 12 100 + 800 * 2.1 = 13 780, savings 10 000 + 200 * 2 = 10 400.
+    expect(s.central[2].netWorthCents).toBe(24_180_00);
+    expect(s.pessimistic[2].netWorthCents).toBe(22_000_00);
+    expect(s.central[0].netWorthCents).toBe(20_000_00);
   });
 
   it("gives crypto no share of future contributions", () => {

@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { useTranslations } from "next-intl";
 import {
+  contributionInvestedShare,
   projectScenarios,
   scenarioRatesAround,
   vehiclesValueCents,
@@ -46,6 +47,8 @@ export interface ProjectionChartProps {
   vehicles: ProjectedVehicle[];
   /** null = no declared monthly savings: growth of today's assets only. */
   annualContributionCents: bigint | null;
+  /** The share of it the user chose to invest (0-1), null = split as today. */
+  chosenInvestedShare: number | null;
   /** The balance-weighted rate of the savings accounts, % a year. */
   defaultLiquidReturnPct: number;
   /** The starting central rate, and the measured return it comes from. */
@@ -73,7 +76,11 @@ export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
 
   const liquid = Number(props.liquidCents);
   const invested = Number(props.investedCents);
-  const investedSharePct = liquid + invested > 0 ? Math.round((invested / (liquid + invested)) * 100) : 0;
+  const investedShare = contributionInvestedShare({
+    liquidCurrentCents: liquid,
+    investedCurrentCents: invested,
+    chosenInvestedShare: props.chosenInvestedShare,
+  });
   const contribution = props.annualContributionCents === null ? 0 : Number(props.annualContributionCents);
 
   const scenarios = useMemo(
@@ -86,6 +93,7 @@ export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
         fixedCurrentCents:
           Number(props.currentNetWorthCents) - liquid - invested - props.cryptoCents - vehiclesValueCents(props.vehicles, 0),
         annualContributionCents: contribution,
+        chosenInvestedShare: props.chosenInvestedShare,
         liquidReturnRate: liquidReturnPct / 100,
         investedReturnRates: {
           pessimistic: rates.pessimistic / 100,
@@ -98,7 +106,7 @@ export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
         effectiveTaxRate: props.effectiveTaxRate,
         currentLatentTaxCents: props.currentLatentTaxCents,
       }),
-    [liquid, invested, props.cryptoCents, props.vehicles, props.currentNetWorthCents, contribution, liquidReturnPct, rates, horizonYears, inflationPct, realTerms, props.effectiveTaxRate, props.currentLatentTaxCents],
+    [liquid, invested, props.cryptoCents, props.vehicles, props.currentNetWorthCents, contribution, props.chosenInvestedShare, liquidReturnPct, rates, horizonYears, inflationPct, realTerms, props.effectiveTaxRate, props.currentLatentTaxCents],
   );
 
   const figure = (p: ProjectionPoint) => (showAfterTax ? p.netWorthAfterTaxCents : p.netWorthCents);
@@ -147,7 +155,7 @@ export function ProjectionChart(props: Readonly<ProjectionChartProps>) {
         vehicles={props.vehicles}
         hasCrypto={props.cryptoCents > 0}
         annualContributionCents={props.annualContributionCents}
-        investedSharePct={investedSharePct}
+        contributionSplit={{ investedPct: Math.round(investedShare * 100), chosen: props.chosenInvestedShare !== null }}
         effectiveTaxRate={showAfterTax ? props.effectiveTaxRate : null}
       />
     </div>
@@ -352,7 +360,7 @@ function ProjectionPlot({ t, scenarios, figure, showAfterTax }: Readonly<Project
   const seriesName = (s: Scenario) => t(`scenario.${s}`) + (showAfterTax ? ` (${t("afterTaxShort")})` : "");
   return (
     <div role="img" aria-label={t("ariaLabel")}>
-      <ResponsiveContainer width="100%" height={260}>
+      <ResponsiveContainer width="100%" height={276}>
         {/* accessibilityLayer off: Recharts 3 would give the <svg> a tabIndex
             and leave a stuck focus ring after a tap on mobile. */}
         <AreaChart data={data} margin={{ top: 4, right: 16, left: 8, bottom: 0 }} accessibilityLayer={false}>
@@ -369,7 +377,9 @@ function ProjectionPlot({ t, scenarios, figure, showAfterTax }: Readonly<Project
             contentStyle={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 13 }}
             formatter={(value, name) => [value == null ? "-" : formatCurrency(Number(value), 0), name]}
           />
-          <Legend position="top" height={28} wrapperStyle={{ fontSize: 12, color: "var(--muted)" }} />
+          {/* The axis' top label is centred on the edge of the plot, so half of it
+              reaches up into the legend without this padding. */}
+          <Legend position="top" wrapperStyle={{ fontSize: 12, color: "var(--muted)", paddingBottom: 16 }} />
           <Line type="monotone" dataKey="optimistic" name={seriesName("optimistic")} stroke="var(--positive)" strokeWidth={1.5} strokeDasharray="5 5" legendType="plainline" dot={false} isAnimationActive={false} />
           <Area type="monotone" dataKey="central" name={seriesName("central")} stroke="var(--accent)" strokeWidth={2} fill="url(#projectionGradient)" legendType="plainline" dot={false} activeDot={{ r: 4, fill: "var(--accent)" }} isAnimationActive={false} />
           <Line type="monotone" dataKey="pessimistic" name={seriesName("pessimistic")} stroke="var(--negative)" strokeWidth={1.5} strokeDasharray="5 5" legendType="plainline" dot={false} isAnimationActive={false} />

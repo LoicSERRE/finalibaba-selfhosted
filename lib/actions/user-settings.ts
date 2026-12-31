@@ -108,14 +108,16 @@ export async function updateTaxSettings(formData: FormData) {
 }
 
 export async function updateProjectionSettings(formData: FormData) {
-  // Unreadable is the default rather than NaN, which would blank the chart.
-  const bounded = (field: string, scale: number, max: number, fallback: number) => {
+  // null rather than NaN when unreadable: NaN would blank the chart.
+  const bounded = (field: string, scale: number, max: number) => {
     const value = Number.parseFloat((formData.get(field) as string) ?? "") / scale;
-    return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : fallback;
+    return Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : null;
   };
   await writeUserSettings({
-    projectionReferenceRate: bounded("projectionReferenceRate", 100, MAX_REFERENCE_RATE, DEFAULT_RETURN_REFERENCE.referenceRate),
-    projectionReferenceYears: bounded("projectionReferenceYears", 1, MAX_REFERENCE_YEARS, DEFAULT_RETURN_REFERENCE.referenceYears),
+    projectionReferenceRate: bounded("projectionReferenceRate", 100, MAX_REFERENCE_RATE) ?? DEFAULT_RETURN_REFERENCE.referenceRate,
+    projectionReferenceYears: bounded("projectionReferenceYears", 1, MAX_REFERENCE_YEARS) ?? DEFAULT_RETURN_REFERENCE.referenceYears,
+    // Empty = split as today's savings are, which 0 % is not.
+    projectionInvestedShare: bounded("projectionInvestedShare", 100, 1),
   });
 }
 
@@ -132,6 +134,7 @@ type UserSettingsPatch = {
   taxRateCrypto?: number;
   projectionReferenceRate?: number;
   projectionReferenceYears?: number;
+  projectionInvestedShare?: number | null;
 };
 
 async function writeUserSettings(data: UserSettingsPatch) {

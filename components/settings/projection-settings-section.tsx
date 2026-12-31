@@ -3,18 +3,19 @@ import { updateProjectionSettings } from "@/lib/actions/user-settings";
 import { DEFAULT_RETURN_REFERENCE, MAX_REFERENCE_RATE, MAX_REFERENCE_YEARS } from "@/lib/domain/projection";
 import { SaveSettingsButton } from "@/components/settings/save-settings-button";
 
-interface ReferenceFieldProps {
+interface ProjectionFieldProps {
   name: string;
   label: string;
   hint: string;
   unit: string;
   max: number;
   step: string;
-  value: number;
-  placeholder: number;
+  /** null = left empty. */
+  value: number | null;
+  placeholder: string;
 }
 
-function ReferenceField({ name, label, hint, unit, max, step, value, placeholder }: Readonly<ReferenceFieldProps>) {
+function ProjectionField({ name, label, hint, unit, max, step, value, placeholder }: Readonly<ProjectionFieldProps>) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={name} className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider">
@@ -30,8 +31,8 @@ function ReferenceField({ name, label, hint, unit, max, step, value, placeholder
           min="0"
           max={max}
           step={step}
-          defaultValue={value}
-          placeholder={String(placeholder)}
+          defaultValue={value ?? ""}
+          placeholder={placeholder}
           aria-describedby={`${name}-hint`}
           className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-lg px-3 py-2 pr-14 text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 tabular-nums"
         />
@@ -43,10 +44,10 @@ function ReferenceField({ name, label, hint, unit, max, step, value, placeholder
 }
 
 interface ProjectionSettingsSectionProps {
-  settings: { projectionReferenceRate: number; projectionReferenceYears: number };
+  settings: { projectionReferenceRate: number; projectionReferenceYears: number; projectionInvestedShare: number | null };
 }
 
-/** The reference the long-term projection blends the measured return with. */
+/** What the long-term projection starts from: its reference return, and where new savings go. */
 export async function ProjectionSettingsSection({ settings }: Readonly<ProjectionSettingsSectionProps>) {
   const t = await getTranslations("settings.projection");
   return (
@@ -57,7 +58,7 @@ export async function ProjectionSettingsSection({ settings }: Readonly<Projectio
       </div>
       <form action={updateProjectionSettings} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <ReferenceField
+          <ProjectionField
             name="projectionReferenceRate"
             label={t("referenceRate")}
             hint={t("referenceRateHint")}
@@ -65,9 +66,9 @@ export async function ProjectionSettingsSection({ settings }: Readonly<Projectio
             max={MAX_REFERENCE_RATE * 100}
             step="0.1"
             value={+(settings.projectionReferenceRate * 100).toFixed(2)}
-            placeholder={+(DEFAULT_RETURN_REFERENCE.referenceRate * 100).toFixed(2)}
+            placeholder={String(+(DEFAULT_RETURN_REFERENCE.referenceRate * 100).toFixed(2))}
           />
-          <ReferenceField
+          <ProjectionField
             name="projectionReferenceYears"
             label={t("referenceYears")}
             hint={t("referenceYearsHint")}
@@ -75,7 +76,17 @@ export async function ProjectionSettingsSection({ settings }: Readonly<Projectio
             max={MAX_REFERENCE_YEARS}
             step="0.5"
             value={settings.projectionReferenceYears}
-            placeholder={DEFAULT_RETURN_REFERENCE.referenceYears}
+            placeholder={String(DEFAULT_RETURN_REFERENCE.referenceYears)}
+          />
+          <ProjectionField
+            name="projectionInvestedShare"
+            label={t("investedShare")}
+            hint={t("investedShareHint")}
+            unit="%"
+            max={100}
+            step="1"
+            value={settings.projectionInvestedShare === null ? null : Math.round(settings.projectionInvestedShare * 100)}
+            placeholder={t("investedSharePlaceholder")}
           />
         </div>
         <div className="flex justify-end">

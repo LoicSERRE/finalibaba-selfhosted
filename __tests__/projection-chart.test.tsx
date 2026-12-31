@@ -22,6 +22,7 @@ const PROPS: ProjectionChartProps = {
   cryptoCents: 5_000_00,
   vehicles: [{ valueCents: 20_000_00, annualDepreciationRate: 0.08 }],
   annualContributionCents: BigInt(12_000_00),
+  chosenInvestedShare: null,
   defaultLiquidReturnPct: 2.5,
   returnBasis: { measured: null, referencePct: 7, centralPct: 7 },
   effectiveTaxRate: 0,
@@ -40,12 +41,25 @@ describe("ProjectionChart", () => {
     expect(hypothesis("invested")).toBe("projectionChart.hypotheses.invested(4|7|9)");
     expect(hypothesis("savings")).toBe("projectionChart.hypotheses.savings(2.5)");
     expect(hypothesis("crypto")).toBe("projectionChart.hypotheses.crypto");
-    expect(hypothesis("vehicles")).toBe("projectionChart.hypotheses.vehicles(8 %)");
+    expect(hypothesis("vehicles")).toBe("projectionChart.hypotheses.vehicles(projectionChart.hypotheses.vehicleRate(8))");
     expect(hypothesis("fixed")).toBe("projectionChart.hypotheses.fixed");
     // 75 % of today's livrets + investments are investments: savings go the same way.
     expect(hypothesis("contribution")).toMatch(/^projectionChart\.hypotheses\.contribution\(.+\|75\|25\)$/);
     expect(hypothesis("unit")).toBe("projectionChart.hypotheses.nominal(2)");
     expect(hypothesis("tax")).toBeNull();
+  });
+
+  it("splits the contributions as chosen, 0 % included, and says so", () => {
+    const hero = () => document.querySelector("p.text-3xl")?.textContent ?? "";
+    render(<ProjectionChart {...PROPS} />);
+    const asToday = hero();
+    cleanup();
+    render(<ProjectionChart {...PROPS} chosenInvestedShare={1} />);
+    expect(hypothesis("contribution")).toMatch(/^projectionChart\.hypotheses\.contributionChosen\(.+\|100\|0\)$/);
+    expect(hero()).not.toBe(asToday);
+    cleanup();
+    render(<ProjectionChart {...PROPS} chosenInvestedShare={0} />);
+    expect(hypothesis("contribution")).toMatch(/^projectionChart\.hypotheses\.contributionChosen\(.+\|0\|100\)$/);
   });
 
   it("follows the rates as they are typed", () => {
@@ -105,5 +119,31 @@ describe("measured return wording", () => {
       "Your measured return: 20%/year over 24 months. Rate used: 9.17%, blended with a reference of 7%.",
     );
     expect(t("measuredReturn", { ...vars, months: 1 })).toContain("over 1 month.");
+  });
+});
+
+describe("the assumptions' figures", () => {
+  // [key, extra values, French, English]
+  const LINES: [string, Record<string, string | number>, string, string][] = [
+    ["savings", { rate: 2.1 }, "2,1 %", "2.1%"],
+    ["tax", { rate: 18.6 }, "18,6 %", "18.6%"],
+    ["nominal", { rate: 2.5 }, "2,5 %", "2.5%"],
+    ["realTerms", { rate: 2.5 }, "2,5 %", "2.5%"],
+    ["vehicleRate", { rate: 12.5 }, "12,5 %", "12.5%"],
+    ["invested", { pessimistic: 4.25, central: 7.25, optimistic: 9.25 }, "7,25 %", "7.25%"],
+  ];
+
+  it.each(LINES)("%s follows the language's decimal separator", (key, vars, french, english) => {
+    const inFrench = createTranslator({ locale: "fr", messages: fr, namespace: "projectionChart.hypotheses" });
+    const inEnglish = createTranslator({ locale: "en", messages: en, namespace: "projectionChart.hypotheses" });
+    expect(inFrench(key as "tax", vars as { rate: number })).toContain(french);
+    expect(inEnglish(key as "tax", vars as { rate: number })).toContain(english);
+  });
+
+  it("states a chosen split in full", () => {
+    const t = createTranslator({ locale: "fr", messages: fr, namespace: "projectionChart.hypotheses" });
+    expect(t("contributionChosen", { amount: "12 000 €", investedPct: 80, liquidPct: 20 })).toBe(
+      "Versements : 12 000 € par an (épargne mensuelle déclarée), répartis selon ton réglage : 80 % en placements, 20 % en livrets.",
+    );
   });
 });

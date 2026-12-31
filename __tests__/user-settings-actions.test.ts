@@ -99,22 +99,32 @@ describe("updateTaxSettings", () => {
 });
 
 describe("updateProjectionSettings", () => {
-  it("writes only the projection reference, as a ratio and years", async () => {
-    await updateProjectionSettings(form({ projectionReferenceRate: "6.5", projectionReferenceYears: "15" }));
-    expect(writtenFields()).toEqual(["projectionReferenceRate", "projectionReferenceYears"]);
+  it("writes only the projection fields, as ratios and years", async () => {
+    await updateProjectionSettings(form({ projectionReferenceRate: "6.5", projectionReferenceYears: "15", projectionInvestedShare: "80" }));
+    expect(writtenFields()).toEqual(["projectionInvestedShare", "projectionReferenceRate", "projectionReferenceYears"]);
     expect(upsertMock.mock.calls[0][0].where).toEqual({ userId: "user-owner" });
     const written = upsertMock.mock.calls[0][0].update;
     expect(written.projectionReferenceRate).toBeCloseTo(0.065, 10);
     expect(written.projectionReferenceYears).toBe(15);
+    expect(written.projectionInvestedShare).toBeCloseTo(0.8, 10);
   });
 
   it("keeps the defaults for unreadable fields and clamps the rest", async () => {
-    await updateProjectionSettings(form({ projectionReferenceRate: "", projectionReferenceYears: "abc" }));
-    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.07, projectionReferenceYears: 10 });
+    await updateProjectionSettings(form({ projectionReferenceRate: "", projectionReferenceYears: "abc", projectionInvestedShare: "abc" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.07, projectionReferenceYears: 10, projectionInvestedShare: null });
 
     upsertMock.mockClear();
-    await updateProjectionSettings(form({ projectionReferenceRate: "300", projectionReferenceYears: "-4" }));
-    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.2, projectionReferenceYears: 0 });
+    await updateProjectionSettings(form({ projectionReferenceRate: "300", projectionReferenceYears: "-4", projectionInvestedShare: "140" }));
+    expect(upsertMock.mock.calls[0][0].update).toEqual({ projectionReferenceRate: 0.2, projectionReferenceYears: 0, projectionInvestedShare: 1 });
+  });
+
+  it("tells an emptied invested share (split as today) from 0 % (all in savings accounts)", async () => {
+    await updateProjectionSettings(form({ projectionInvestedShare: "" }));
+    expect(upsertMock.mock.calls[0][0].update.projectionInvestedShare).toBeNull();
+
+    upsertMock.mockClear();
+    await updateProjectionSettings(form({ projectionInvestedShare: "0" }));
+    expect(upsertMock.mock.calls[0][0].update.projectionInvestedShare).toBe(0);
   });
 });
 
