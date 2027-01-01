@@ -43,7 +43,7 @@
     "next": "^16.5.3",
     "next-auth": "^4.24.15",
     "next-intl": "^4.17.5",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.1.0",
     "otplib": "^13.6.0",
     "papaparse": "^5.7.2",
     "pg": "^8.23.1",
